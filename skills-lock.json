@@ -1,0 +1,11 @@
+{
+  "version": 1,
+  "skills": {
+    "blender-scripting": {
+      "source": "terminalskills/skills",
+      "sourceType": "github",
+      "skillPath": "skills/blender-scripting/SKILL.md",
+      "computedHash": "b4e5910d039f5e4f61b60c87d4bb956a73997d88a375c98beec4e456c27d1db6"
+    }
+  }
+}

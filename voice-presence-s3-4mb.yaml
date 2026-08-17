@@ -1,0 +1,200 @@
+# ESP32-S3 4MB / 2MB quad PSRAM: HA voice satellite + LD2410C presence.
+# Target stick: native USB-Serial/JTAG, /dev/cu.usbmodem1101 (MAC e0:72:a1:e9:fe:b4).
+# Flash: esphome run voice-presence-s3-4mb.yaml --device /dev/cu.usbmodem1101
+# USB only (no OTA). If this boot-loops, PSRAM mode is wrong. If it will not
+# compile, fall back to the 16MB S3.
+
+substitutions:
+  name: s3-voice-presence
+  friendly_name: S3 Voice Presence
+  # Two INMP441s share WS, SCK and SD. Tie the left capsule's L/R to GND and
+  # the right capsule's L/R to 3V3 so they drive opposite I2S slots.
+  mic_ws: GPIO4
+  mic_sck: GPIO5
+  mic_sd: GPIO6
+  # MAX98357A. Power Vin from 5 V, not the S3 3.3 V pin.
+  spk_lrc: GPIO8
+  spk_bclk: GPIO9
+  spk_din: GPIO10
+  # LD2410C UART. Power VCC from 5 V. Cross TX/RX.
+  radar_tx: GPIO12
+  radar_rx: GPIO13
+
+esphome:
+  name: ${name}
+  friendly_name: ${friendly_name}
+  min_version: 2026.6.0
+  platformio_options:
+    board_build.flash_mode: dio
+    board_build.flash_size: 4MB
+
+esp32:
+  board: esp32-s3-devkitc-1
+  variant: ESP32S3
+  flash_size: 4MB
+  cpu_frequency: 240MHz
+  partitions: partitions_4mb_no_ota.csv
+  framework:
+    type: esp-idf
+    sdkconfig_options:
+      CONFIG_ESP32S3_DEFAULT_CPU_FREQ_240: "y"
+
+psram:
+  mode: quad
+  speed: 80MHz
+
+logger:
+  hardware_uart: USB_SERIAL_JTAG
+
+api:
+  encryption:
+    key: !secret api_encryption_key
+  on_client_connected:
+    - if:
+        condition:
+          switch.is_on: use_wake_word
+        then:
+          - micro_wake_word.start:
+  on_client_disconnected:
+    - voice_assistant.stop:
+    - micro_wake_word.stop:
+
+wifi:
+  ssid: !secret wifi_ssid
+  password: !secret wifi_password
+  fast_connect: true
+
+uart:
+  id: uart_ld2410
+  tx_pin: ${radar_tx}
+  rx_pin: ${radar_rx}
+  baud_rate: 256000
+  parity: NONE
+  stop_bits: 1
+
+ld2410:
+  uart_id: uart_ld2410
+
+binary_sensor:
+  - platform: ld2410
+    has_target:
+      name: Presence
+    has_moving_target:
+      name: Moving Target
+    has_still_target:
+      name: Still Target
+  - platform: gpio
+    pin:
+      number: GPIO0
+      mode: INPUT_PULLUP
+      inverted: true
+    name: Boot Button
+    id: boot_button
+    on_press:
+      - if:
+          condition:
+            voice_assistant.is_running:
+          then:
+            - voice_assistant.stop:
+          else:
+            - voice_assistant.start:
+
+sensor:
+  - platform: ld2410
+    moving_distance:
+      name: Moving Distance
+    still_distance:
+      name: Still Distance
+    detection_distance:
+      name: Detection Distance
+  - platform: wifi_signal
+    name: WiFi Signal
+    update_interval: 60s
+
+switch:
+  - platform: template
+    name: Use Wake Word
+    id: use_wake_word
+    optimistic: true
+    restore_mode: RESTORE_DEFAULT_ON
+    entity_category: config
+    on_turn_on:
+      - if:
+          condition:
+            not:
+              voice_assistant.is_running:
+          then:
+            - micro_wake_word.start:
+    on_turn_off:
+      - micro_wake_word.stop:
+
+i2s_audio:
+  - id: i2s_mic
+    i2s_lrclk_pin: ${mic_ws}
+    i2s_bclk_pin: ${mic_sck}
+  - id: i2s_spk
+    i2s_lrclk_pin: ${spk_lrc}
+    i2s_bclk_pin: ${spk_bclk}
+
+microphone:
+  - platform: i2s_audio
+    id: va_mics
+    i2s_audio_id: i2s_mic
+    adc_type: external
+    i2s_din_pin: ${mic_sd}
+    channel: stereo
+    pdm: false
+    bits_per_sample: 32bit
+
+speaker:
+  - platform: i2s_audio
+    id: va_spk
+    i2s_audio_id: i2s_spk
+    dac_type: external
+    i2s_dout_pin: ${spk_din}
+    channel: mono
+    bits_per_sample: 16bit
+    buffer_duration: 250ms
+
+micro_wake_word:
+  id: mww
+  microphone:
+    microphone: va_mics
+    channels: 0
+  task_stack_in_psram: true
+  models:
+    - model: hey_jarvis
+  on_wake_word_detected:
+    - voice_assistant.start:
+        wake_word: !lambda return wake_word;
+
+voice_assistant:
+  id: va
+  microphone:
+    # Home Assistant 2026.6+ receives both channels. The first carries the
+    # configured gain/noise suppression; the second remains less processed so
+    # each pipeline stage can choose the better signal.
+    - microphone: va_mics
+      channels: 0
+    - microphone: va_mics
+      channels: 1
+  speaker: va_spk
+  micro_wake_word: mww
+  noise_suppression_level: 2
+  auto_gain: 31dBFS
+  volume_multiplier: 2.0
+  on_end:
+    - wait_until:
+        not:
+          voice_assistant.is_running:
+    - if:
+        condition:
+          switch.is_on: use_wake_word
+        then:
+          - micro_wake_word.start:
+  on_error:
+    - if:
+        condition:
+          switch.is_on: use_wake_word
+        then:
+          - micro_wake_word.start:

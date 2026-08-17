@@ -1,0 +1,76 @@
+# Fake LD2410C frames from the ESP8266 (/dev/cu.usbserial-110).
+#
+# Wiring:
+#   ESP8266 GPIO1 (TX / labeled TX)  ->  voice GPIO13 (RX)
+#   ESP8266 GND                      ->  voice GND
+#
+# Note: GPIO1 is the hardware UART TX shared with USB serial logging.
+# After flash, unplug USB from the ESP8266 and power it from 3.3 V / 5 V
+# VIN so the USB adapter is not driving TX, OR leave USB connected and
+# accept noisy logs — frames still go out TX to the voice board.
+
+substitutions:
+  name: ld2410-uart-sim-8266
+
+esphome:
+  name: ${name}
+  min_version: 2026.6.0
+
+esp8266:
+  board: nodemcuv2
+
+logger:
+  baud_rate: 0
+
+uart:
+  id: radar_sim
+  tx_pin: GPIO1
+  baud_rate: 256000
+  parity: NONE
+  stop_bits: 1
+
+globals:
+  - id: target_state
+    type: int
+    restore_value: no
+    initial_value: "0"
+
+interval:
+  - interval: 5s
+    then:
+      - lambda: |-
+          id(target_state) = (id(target_state) + 1) % 4;
+          ESP_LOGI("ld2410_sim", "target state -> %d", id(target_state));
+
+  - interval: 100ms
+    then:
+      - lambda: |-
+          uint8_t st = static_cast<uint8_t>(id(target_state));
+          uint8_t move_lo = 0x50;
+          uint8_t move_hi = 0x00;
+          uint8_t move_e = 0x40;
+          uint8_t still_lo = 0x3C;
+          uint8_t still_hi = 0x00;
+          uint8_t still_e = 0x50;
+          uint8_t det_lo = 0x50;
+          uint8_t det_hi = 0x00;
+          if (st == 0x00) {
+            move_lo = move_hi = move_e = 0;
+            still_lo = still_hi = still_e = 0;
+            det_lo = det_hi = 0;
+          } else if (st == 0x01) {
+            still_lo = still_hi = still_e = 0;
+            det_lo = move_lo;
+            det_hi = move_hi;
+          } else if (st == 0x02) {
+            move_lo = move_hi = move_e = 0;
+            det_lo = still_lo;
+            det_hi = still_hi;
+          }
+          uint8_t frame[] = {
+              0xF4, 0xF3, 0xF2, 0xF1, 0x0D, 0x00, 0x02, 0xAA, st,
+              move_lo,  move_hi,  move_e, still_lo, still_hi, still_e,
+              det_lo,   det_hi,   0x55,   0x00,     0xF8,     0xF7,
+              0xF6,     0xF5,
+          };
+          id(radar_sim).write_array(frame, sizeof(frame));

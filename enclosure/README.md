@@ -1,21 +1,19 @@
 # Voice + Presence Enclosure
 
-Parametric Blender enclosure for the purchased Home Assistant voice + presence satellite parts:
+Blender MCP-maintained enclosure for the purchased Home Assistant voice + presence satellite parts:
 
 - Type-C ESP32-S3 SuperMini (ESP32-S3FH4R2), ASIN B0GS283V6F
 - HLK-LD2410C 24 GHz radar
 - Teyleten Robot MAX98357 I2S amplifier breakout
 - Two round INMP441 I2S microphone breakouts
 - DWEII 3 W, 8 ohm, JST-PH2.0 enclosed speaker
+- eXinko AHT20+BMP280 temperature, humidity, and pressure module, AliExpress item 3256806546750874
 
 ## Artifacts
 
 - `voice_presence_enclosure.blend` - editable Blender 5.2 model, all components placed
-- `build_enclosure.py` - source of truth for dimensions and geometry
-- `inspect_scene.py` - placement dump plus the interference check
-- `probe_overlap.py` - measures whether a USB-C cable can physically reach the socket
-- `probe_capture.py` - tries to pull each component out along six axes, then checks each part can still be installed
-- `probe_mic_path.py` - walks both microphones' meshes individually along their lid-pocket service path
+- `build_enclosure.py` - legacy procedural generator for the pre-MCP revision, not the current source of truth
+- `inspect_scene.py`, `probe_overlap.py`, `probe_capture.py`, and `probe_mic_path.py` - legacy diagnostics retained for reference
 - `verify_stl.py` - parses the exported STLs directly and gates them for printing
 - `diagnose_stl.py` - locates over-used edges in an STL by coordinate, for when `verify_stl.py` fails
 - `exports/body.stl` - printable tub, oriented open side up
@@ -25,11 +23,8 @@ Parametric Blender enclosure for the purchased Home Assistant voice + presence s
 - `renders/rear.png` - orthographic rear elevation, lid hidden; this is the service view
 - `renders/front.png` - orthographic front elevation
 
-Rebuild:
-
-```bash
-blender --background --python build_enclosure.py
-```
+The `.blend` file is the current source of truth and is edited through Blender MCP.
+Do not rebuild it with `build_enclosure.py`, because that script predates the AHT20 and the consolidated component objects.
 
 Open interactively:
 
@@ -37,24 +32,14 @@ Open interactively:
 blender voice_presence_enclosure.blend
 ```
 
-Verify the scene, cable access, and that every part is actually held:
-
-```bash
-blender voice_presence_enclosure.blend --background --python inspect_scene.py
-blender voice_presence_enclosure.blend --background --python probe_overlap.py
-blender voice_presence_enclosure.blend --background --python probe_capture.py
-```
-
-`probe_capture.py` takes a couple of minutes; it runs an exact boolean per mesh per step.
-
 ## Working in Blender
 
-The scene is split into four collections so you can inspect the assembly without deleting anything.
+The scene has 14 objects split into three collections.
+Each purchased assembly is one mesh object rather than separate PCB, pad, pin, and package objects.
 
-- `01 Printed body` - hide this to see the components in free space
-- `02 Printed lid` - hidden-friendly; it sits in its true closed position when saved
-- `03 Components` - every purchased part, modelled to its published dimensions
-- `04 Staging` - camera, lights, ground plane; hidden in the viewport by default
+- `Enclosure` - `BODY_PRINT` and `LID_PRINT`
+- `Components` - speaker, radar, amplifier, ESP32-S3, two microphones, and AHT20+BMP280
+- `Presentation` - camera, lights, and ground plane
 
 Scene units are metric with a unit scale of 0.001, so Blender's N-panel reports millimetres directly.
 
@@ -65,10 +50,14 @@ Scene units are metric with a unit scale of 0.001, so Blender's N-panel reports 
 - Speaker centred on the front behind a seven-slot grille, trapped by C section channels and two floor seats, spanning z = 11.5 to 42.5 mm
 - MAX98357 and ESP32-S3 SuperMini flat on the floor *underneath* the speaker, in slide-in pockets
 - LD2410C on the front right behind an intact 1.15 mm RF window, in a slide-down C section channel with return lips and a bottom stop
+- AHT20+BMP280 on the front left in a slide-down channel, 16.4 x 16.0 x 3 mm, facing three direct-air vents
 - Two INMP441s under the lid, 55 mm apart, with their bottom ports aligned to two 3.2 mm top holes
 - Each microphone slides forward into a C channel and seats against the rear panel; a one-sided detent prevents a straight pull-out
 - ESP32-S3 USB-C faces the rear and sits flush with the lid's rear panel, which carries the aperture
 - L shaped lid: top plate and the entire rear face are one printed part, held by four M2 screws
+- Two of those screws go through the top face at y = 1.0, and two go through the USB face at z = 9 mm
+- Outer vertical corners are R = 4 mm fillets
+- The assembled top outer edge and the USB face top and bottom edges share R = 4 mm spanning cylinders cut through both lid and body
 - Ventilation through the lid top and the rear panel
 
 ### Why it shrank
@@ -92,6 +81,7 @@ The four lid screws are the only fasteners in the whole assembly.
 |---|---|---|
 | Speaker | drops down two C section channels that trap its flange, lands on two floor seats | channels in X and Y; seats and lid posts in Z |
 | Radar | drops down a C section channel onto a bottom stop | channel guides and return lips; lid post in Z |
+| AHT20+BMP280 | drops down the front-left channel onto a bottom stop | left side wall and right return lip; wall datum and bottom stop |
 | Microphones | slide rearward into two lid C channels | channel rails and triangular lips in X/Z; rear panel and one-sided detent in Y |
 | Boards | slide forward from the open rear under retaining lips | pocket walls and lips; lid rear panel (ESP) or triangular lid gusset (amp) |
 
@@ -104,17 +94,24 @@ The radar first shipped with plain side ribs and no return lip, and was held aga
 That was a mistake dressed up as a decision: the radar is rectangular and enters from above, so a return lip costs nothing at assembly time and holds the board over its full height rather than at one point near the top.
 The round microphone discs now avoid lid-side posts entirely by sliding in-plane through C channels moulded into the lid.
 
-### Why the lid screws stay on the top face
+### Lid screws: two on the top, two on the USB face
 
-Moving them to the rear panel is tempting and does not shrink the box.
-The bosses are buried in the side walls and do not set the enclosure width.
+Four M2 screws still hold the L-lid, but they are no longer all on the top plate.
 
-Two real costs argue against it:
+The forward pair stays on the top face at y = 1.0, x = ±53.5 mm, clear of both lid-mounted microphone pockets.
+Those two stop the top plate cantilevering forward and releasing the speaker posts, which engage by only 1.9 mm.
 
-- The whole retention scheme depends on the lid being clamped down. Screws only at the rear leave the top plate cantilevered 32 mm forward, and its register lip is 1.6 mm deep, so the front could lift far enough to release the speaker posts, which engage by only 1.9 mm. Recovering that needs a hook under the front wall, and a hook needs a forward or rotational entry move that the retaining tongues currently forbid.
-- A screw driven along Y into an upright-printed body loads the layer bonds in tension. The present vertical bosses put the same screw into hoop stress within each layer, which is the strong direction for FDM.
+The rear pair goes through the USB face, which is the lid's rear panel, at x = ±53.5 mm, z = 9 mm.
+Heads sit in 6.4 mm counterbores on the outer panel.
+The screws pass along Y into floor-tied bosses at about y = 10.7 mm, z = 7.6 mm, with about 5.4 mm of thread engagement, clear of the USB cutout, rear vents, and the ESP32 pocket.
 
-The forward bosses remain at y = 1.0, clear of both lid-mounted microphone pockets.
+Screws only on the USB face would leave the top plate free to lift at the front.
+Screws only on the top would keep the old four-up layout the rear panel does not need.
+The split puts clamp load on both legs of the L.
+
+A Y-axis screw in an upright-printed body still loads layer bonds more than a Z-axis boss does.
+The rear bosses overlap the side walls rather than sitting tangent to them, and they are only the secondary pair.
+Use M2x8 or M2x10; stack is 2.4 mm panel plus about 5.5 mm of thread.
 
 ### The lid is L shaped
 
@@ -131,14 +128,16 @@ The microphone return lips are triangular in section, and the amplifier stop ris
 
 ## Interference and capture checks
 
-`inspect_scene.py` boolean-intersects every component with **both** printed parts and reports any non-zero overlap volume.
-The current model reports `clashing_components=0/64` against each part, and both parts report zero non-manifold edges.
+The current scene is checked directly through Blender MCP because its consolidated component names no longer match the legacy probe scripts.
+The AHT20+BMP280 has 0.30 mm clearance to the left inner wall, a right-side return lip, and a bottom stop.
+The cavity above the stop is open, so the board drops in from the top with the lid off.
+`BODY_PRINT` reports zero non-manifold edges and zero loose vertices in Blender.
+The current `body.stl` and `lid.stl` both pass `verify_stl.py`.
 
 Zero interference only proves that parts fit.
 It says nothing about whether they are held, which is the whole claim of a screwless design.
-`probe_capture.py` walks each component group outwards along all six axes and reports how far it travels before printed plastic stops it.
-The current model reports `unrestrained_axes=0`: every part is captured on every axis.
-Some free travel is expected and harmless: a board that can lift 0.6 mm and then hits its retaining lips is captured, it just rattles.
+The AHT20+BMP280 rails, return lip, and bottom stop block lateral, inward, and downward escape.
+Some free travel is expected and harmless.
 
 Retention and assembly pull against each other, so the same script then checks the reverse: with the lid off, can each part still get in?
 Every lip that captures a part is a candidate for blocking it during installation.
@@ -202,7 +201,11 @@ It took the part from 778 faces to 8266, and welding at 1e-4 mm collapsed it bac
 to 777: clamping had reduced the width to nothing on nearly every edge, because
 the mesh is the output of many booleans and full of very short edges, so the
 modifier only contributed around 7500 degenerate slivers.
-It has been removed, and neither printed part has edge rounding now.
+It has been removed.
+Outer rounding is done with targeted boolean cutters instead: R = 4 mm quarter-rounds on the four vertical corners and on the bed-facing bottom perimeter, and R = 4 mm spanning cylinders on the assembled top edge and on the USB face top and bottom edges.
+A spanning fillet is one cutter duplicated and differenced from both `LID_PRINT` and `BODY_PRINT`, because the lid top plate is only 2.4 mm thick and a full R = 4 round cannot live in that thickness alone.
+Do not put a Bevel modifier on either finished shell.
+Do not re-triangulate or weld the finished shells on export: the live meshes are already clean, and a second pass can invent coplanar slivers at the rear-top seam.
 
 **Tangency breaks manifoldness.**
 A boss whose radius lands exactly on a wall's inner face, or a rail whose outer face is exactly tangent to a boss, unions into a knife edge.
@@ -223,6 +226,7 @@ Confirmed from published documentation or listings:
 - MAX98357 breakout: 20 x 18 mm
 - INMP441 breakout: 14 mm diameter round board, bottom acoustic port
 - ESP32-S3 SuperMini: 22.52 x 18 mm
+- AHT20+BMP280: 16.4 x 16.0 x 3 mm from the listing dimension photo and spec `16*16*3mm`; 4-pin 2.54 mm header along one edge
 
 Provisional until the delivered parts can be measured:
 
@@ -236,7 +240,8 @@ The tightest consequence of these estimates is the speaker's underside at z = 11
 It clears the modelled board stacks by about 2 mm.
 Measure the assembled height of the MAX98357 before printing, since that board sits directly beneath the speaker.
 
-Update the `CONFIG` dictionary in `build_enclosure.py`, rebuild, and print a small mount coupon before committing to the full enclosure.
+Measure the delivered AHT20+BMP280 and MAX98357 boards before printing.
+Apply any dimensional corrections directly to `voice_presence_enclosure.blend` through Blender MCP.
 
 ## Trade-offs worth knowing
 
@@ -287,8 +292,8 @@ on z = 0, within a 220 x 220 x 250 mm bed.
 
 | Part | Bed footprint | Height | Solid volume | PETG estimate |
 |---|---|---|---|---|
-| `body.stl` | 116 x 32 mm | 46.0 mm | 31.0 cm3 | about 22 g |
-| `lid.stl` | 116 x 32 mm | 48.4 mm | 25.1 cm3 | about 18 g |
+| `body.stl` | 116.0 x 32.0 mm | 46.0 mm | 28.0 cm3 | about 20 g |
+| `lid.stl` | 115.3 x 31.7 mm | 48.1 mm | 23.8 cm3 | about 17 g |
 
 Mass is an estimate scaled from solid volume, not a slicer result; take the
 slicer's number as authoritative.
@@ -305,6 +310,9 @@ Settings:
   still taken from a listing rather than measured
 
 The radar channel carries 45 degree chamfers where it grows from the front wall.
+The AHT20+BMP280 channel uses the same support-free wall-hung construction.
+The left enclosure wall is the left rail; a right-side return lip and a bottom stop capture the 16.4 x 16.0 mm board.
+Three vents and a shallow inner service groove face the AHT20 and BMP280 packages and keep about 1.15 mm of outer wall skin.
 On the top-face-down lid, the microphone lips and MAX98357 stop are explicit
 triangular prisms rather than horizontal shelves.
 

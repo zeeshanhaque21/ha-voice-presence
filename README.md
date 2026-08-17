@@ -71,7 +71,31 @@ Home Assistant 2026.6+ receives both channels for Assist.
 This improves channel selection and room-noise handling; it is not acoustic
 echo cancellation of the satellite's own speaker.
 
+## AHT20+BMP280 wiring
+
+The eXinko module puts an AHT20 and a BMP280 on one I2C bus.
+Home Assistant sees `Temperature` and `Humidity` from the AHT20, plus `Pressure`.
+`BMP280 Temperature` is a diagnostic entity only; use the AHT20 temperature for the room.
+
+Pin order on the board, left to right with the header at the top: SCL, GND, SDA, VDD.
+
+| Module | ESP32-S3 |
+|---|---|
+| VDD | 3V3 |
+| GND | GND |
+| SDA | GPIO1 |
+| SCL | GPIO2 |
+
+Do not solder the included header through the wall.
+Solder wires on the cavity side, or fit the header pointing inward.
+
+ESPHome scans the bus at startup.
+It expects the AHT20 at `0x38` and the BMP280 at `0x76`.
+If pressure never appears, the clone may be strapped to `0x77`; the boot I2C scan will show which.
+The entities update every 60 seconds.
+
 ## Power reminder (when parts arrive)
 
 Power MAX98357 Vin and LD2410C VCC from **5 V**, not the S3 3.3 V pin.
-INMP441 VDD from 3.3 V. Common ground.
+Power both INMP441 modules and the AHT20+BMP280 from 3.3 V.
+Use a common ground for every component.

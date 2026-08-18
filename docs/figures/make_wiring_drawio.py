@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Generate docs/figures/wiring.drawio deterministically. Pins mirror voice-presence-s3-4mb.yaml."""
+import os
 from xml.sax.saxutils import escape as esc
 
 cells = []
@@ -8,10 +9,10 @@ def new_id():
     nid[0] += 1
     return f"c{nid[0]}"
 
-def vertex(val, style, x, y, w, h, parent="1", id=None, raw=False):
-    id = id or new_id()
-    val = esc(val)  # raw=True: html tags survive as entities (draw.io decodes them)
-    cells.append(f'<mxCell id="{id}" value="{val}" style="{style}" vertex="1" parent="{parent}"><mxGeometry x="{x}" y="{y}" width="{w}" height="{h}" as="geometry"/></mxCell>')
+def vertex(val, style, x, y, w, h, parent="1"):
+    id = new_id()
+    cells.append(f'<mxCell id="{id}" value="{esc(val)}" style="{style}" vertex="1" parent="{parent}">'
+                 f'<mxGeometry x="{x}" y="{y}" width="{w}" height="{h}" as="geometry"/></mxCell>')
     return id
 
 def edge(style, src=None, tgt=None, points=(), sp=None, tp=None, label=""):
@@ -26,28 +27,36 @@ def edge(style, src=None, tgt=None, points=(), sp=None, tp=None, label=""):
     cells.append(f'<mxCell id="{id}" value="{esc(label)}" style="{style}" edge="1" parent="1"{s}{t}>{g}</mxCell>')
     return id
 
-# colours per net
+# net colours (match old reference: red 5V, orange 3V3, black GND, blue mic I2S, green amp I2S, purple UART, teal I2C)
 C = dict(v5="#d62728", v33="#e07b00", gnd="#000000", i2s_mic="#1f77b4", i2s_spk="#2ca02c",
-         uart="#9467bd", i2c="#0e9aa7", spk="#8c564b")
+         uart="#9467bd", i2c="#0e9aa7", spk="#8c564b", nc="#999999")
 def wire(color, **kw):
     style = (f"edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=none;startArrow=none;"
-             f"strokeWidth=2;jumpStyle=arc;jumpSize=8;strokeColor={color};fontSize=10;")
+             f"strokeWidth=2.5;jumpStyle=arc;jumpSize=8;strokeColor={color};fontSize=10;")
     return edge(style, **kw)
 def dot(x, y, color, r=4):
     return vertex("", f"ellipse;fillColor={color};strokeColor={color};", x - r, y - r, 2 * r, 2 * r)
 
-BOX = ("rounded=1;whiteSpace=wrap;html=1;fillColor=#f7f7f7;strokeColor=#555555;verticalAlign=top;"
-       "fontStyle=1;fontSize=13;container=1;pointerEvents=0;spacingTop=4;")
-PIN = "rounded=1;whiteSpace=wrap;html=1;fontSize=11;fillColor=#ffffff;strokeColor=#888888;"
-PIN_NC = PIN + "dashed=1;fontColor=#888888;"
-PW, PH = 96, 22
+BOARD = ("rounded=1;arcSize=8;whiteSpace=wrap;html=1;fillColor=#f2f2f2;strokeColor=#333333;strokeWidth=2;"
+         "verticalAlign=top;fontStyle=1;fontSize=13;container=1;pointerEvents=0;spacingTop=2;")
+LBL = "text;html=1;fontSize=12;verticalAlign=middle;fontFamily=Helvetica;"
+PADR = 6
 
-def box(title, x, y, w, h):
-    return vertex(title, BOX, x, y, w, h)
-def pin(parent, label, side, py, bw, style=PIN):
-    """side: 'l' pin sits on left edge, 'r' on right edge. py = absolute y of pin centre."""
-    x = 0 if side == "l" else bw - PW
-    return vertex(label, style, x, py - PH // 2, PW, PH, parent=parent)
+def board(title, x, y, w, h):
+    return vertex(title, BOARD, x, y, w, h)
+
+def pin(parent, label, side, py, bw, color, nc=False):
+    """Pad circle on the board edge + label inside. side 'l' or 'r'. py = y relative to parent. Returns pad id."""
+    st = f"ellipse;fillColor=#ffffff;strokeColor={color};strokeWidth=2.5;"
+    if nc:
+        st = f"ellipse;fillColor=#ffffff;strokeColor={C['nc']};strokeWidth=1.5;dashed=1;"
+    if side == "l":
+        pad = vertex("", st, -PADR, py - PADR, 2 * PADR, 2 * PADR, parent=parent)
+        vertex(label, LBL + "align=left;" + ("fontColor=#888888;" if nc else ""), PADR + 4, py - 10, 130, 20, parent=parent)
+    else:
+        pad = vertex("", st, bw - PADR, py - PADR, 2 * PADR, 2 * PADR, parent=parent)
+        vertex(label, LBL + "align=right;" + ("fontColor=#888888;" if nc else ""), bw - PADR - 134, py - 10, 130, 20, parent=parent)
+    return pad
 
 # ---------------- power buses ----------------
 Y5, Y33, YG = 60, 90, 1000
@@ -58,104 +67,121 @@ edge(BUS.format(c=C["v33"]), sp=(X0, Y33), tp=(X1, Y33))
 edge(BUS.format(c=C["gnd"]), sp=(X0, YG), tp=(X1, YG))
 TXT = "text;html=1;align=left;verticalAlign=middle;fontSize=12;fontStyle=1;fontColor={c};"
 vertex("5 V bus (ESP32 5V pin / USB VBUS)", TXT.format(c=C["v5"]), X0, Y5 - 26, 300, 20)
-vertex("3.3 V bus (ESP32 3V3 pin)", TXT.format(c=C["v33"]), X0 + 340, Y33 - 26, 260, 20)
+vertex("3.3 V bus (ESP32 3V3 pin)", TXT.format(c=C["v33"]), X0 + 130, Y33 - 26, 260, 20)
 vertex("GND bus (common ground)", TXT.format(c=C["gnd"]), X0, YG + 4, 300, 20)
 
-def tap(pin_id, side, rail_x, py, bus_y, color):
-    """pin -> horizontal to rail_x -> vertical to bus."""
+def tap(pad, side, rail_x, py, bus_y, color):
     exit_ = "exitX=0;exitY=0.5;" if side == "l" else "exitX=1;exitY=0.5;"
-    wire(color + ";" + exit_, src=pin_id, points=[(rail_x, py)], tp=(rail_x, bus_y))
+    wire(color + ";" + exit_, src=pad, points=[(rail_x, py)], tp=(rail_x, bus_y))
     dot(rail_x, bus_y, color)
 
-# ---------------- ESP32-S3 SuperMini ----------------
-EX, EY, EW, EH = 560, 200, 260, 660
-esp = box("ESP32-S3 SuperMini\n4 MB flash / 2 MB PSRAM", EX, EY, EW, EH)
-# top power pins
-p5 = vertex("5V", PIN, 30, 60, 60, PH, parent=esp)
-p33 = vertex("3V3", PIN, EW - 90, 60, 60, PH, parent=esp)
-pg = vertex("GND", PIN, 30, EH - 30 - PH, 60, PH, parent=esp)
-wire(C["v5"] + ";exitX=0.5;exitY=0;", src=p5, tp=(EX + 60, Y5)); dot(EX + 60, Y5, C["v5"])
-wire(C["v33"] + ";exitX=0.5;exitY=0;", src=p33, tp=(EX + EW - 60, Y33)); dot(EX + EW - 60, Y33, C["v33"])
-wire(C["gnd"] + ";exitX=0.5;exitY=1;", src=pg, tp=(EX + 60, YG)); dot(EX + 60, YG, C["gnd"])
+# ---------------- ESP32-S3 SuperMini (board drawing) ----------------
+EX, EY, EW, EH = 560, 200, 260, 720
+esp = board("", EX, EY, EW, EH)
+# antenna block with meander
+vertex("", "rounded=1;arcSize=20;fillColor=#3a3a3a;strokeColor=#222222;", 60, 10, 140, 44, parent=esp)
+mx = 70
+edge("edgeStyle=none;rounded=0;endArrow=none;strokeColor=#bdbdbd;strokeWidth=3;",
+     sp=(EX + mx, EY + 44), tp=(EX + mx + 120, EY + 44),
+     points=[(EX + mx + d, EY + (20 if i % 4 in (1, 2) else 44)) for i, d in enumerate(range(0, 121, 10))])
+vertex("ESP32-S3 SuperMini", LBL + "fontStyle=1;fontSize=14;align=center;", 20, 56, 220, 22, parent=esp)
+vertex("4 MB flash / 2 MB PSRAM", LBL + "fontSize=11;align=center;fontColor=#555555;", 20, 76, 220, 18, parent=esp)
+# chip, buttons, USB-C
+vertex("", "rounded=0;fillColor=#2b2b2b;strokeColor=#111111;", 40, 390, 50, 50, parent=esp)
+vertex("", "rounded=1;arcSize=30;fillColor=#5a5a5a;strokeColor=#333333;", 35, 420, 60, 8, parent=esp)  # decorative pad row
+vertex("", "rounded=1;arcSize=50;fillColor=#9e9e9e;strokeColor=#333333;", 50, EH - 42, 24, 24, parent=esp)
+vertex("", "rounded=1;arcSize=50;fillColor=#9e9e9e;strokeColor=#333333;", EW - 74, EH - 42, 24, 24, parent=esp)
+vertex("BOOT", LBL + "fontSize=9;align=center;", 38, EH - 58, 48, 14, parent=esp)
+vertex("RST", LBL + "fontSize=9;align=center;", EW - 86, EH - 58, 48, 14, parent=esp)
+vertex("", "rounded=1;arcSize=50;fillColor=#c8c8c8;strokeColor=#333333;strokeWidth=2;", EW // 2 - 30, EH - 44, 60, 30, parent=esp)
+vertex("USB-C: 5 V in + USB-serial-JTAG", LBL + "fontSize=10;align=center;fontColor=#555555;", 0, EH + 4, EW, 16, parent=esp)
+# power pins (top-ish, left / right edges)
+p5 = pin(esp, "5V", "l", 110, EW, C["v5"])
+p33 = pin(esp, "3V3", "l", 140, EW, C["v33"])
+pg = pin(esp, "GND", "l", 660, EW, C["gnd"])
+wire(C["v5"] + ";exitX=0;exitY=0.5;", src=p5, points=[(EX - 40, EY + 110)], tp=(EX - 40, Y5)); dot(EX - 40, Y5, C["v5"])
+wire(C["v33"] + ";exitX=0;exitY=0.5;", src=p33, points=[(EX - 20, EY + 140)], tp=(EX - 20, Y33)); dot(EX - 20, Y33, C["v33"])
+wire(C["gnd"] + ";exitX=0;exitY=0.5;", src=pg, points=[(EX - 40, EY + 660)], tp=(EX - 40, YG)); dot(EX - 40, YG, C["gnd"])
 
-# left pins (mic I2S), right pins (I2C, spk I2S, UART) - absolute y
-L = {"GPIO4  WS": 400, "GPIO5  SCK": 430, "GPIO6  SD": 460}
-R = {"GPIO1  SDA": 340, "GPIO2  SCL": 370,
-     "GPIO8  LRCLK": 460, "GPIO9  BCLK": 490, "GPIO10  DIN": 520,
-     "GPIO12  TX": 760, "GPIO13  RX": 790}
-lp = {k: vertex(k, PIN, 0, y - EY - PH // 2, PW + 10, PH, parent=esp) for k, y in L.items()}
-rp = {k: vertex(k, PIN, EW - PW - 10, y - EY - PH // 2, PW + 10, PH, parent=esp) for k, y in R.items()}
+L = {"GPIO4  (WS)": 400, "GPIO5  (SCK)": 430, "GPIO6  (SD)": 460}
+R = {"GPIO1  (SDA)": 340, "GPIO2  (SCL)": 370,
+     "GPIO8  (LRCLK)": 460, "GPIO9  (BCLK)": 490, "GPIO10  (DIN)": 520,
+     "GPIO12  (TX)": 760, "GPIO13  (RX)": 790}
+lp = {k: pin(esp, k, "l", y - EY, EW, C["i2s_mic"]) for k, y in L.items()}
+rcol = {"GPIO1": "i2c", "GPIO2": "i2c", "GPIO8": "i2s_spk", "GPIO9": "i2s_spk", "GPIO10": "i2s_spk", "GPIO12": "uart", "GPIO13": "uart"}
+rp = {k: pin(esp, k, "r", y - EY, EW, C[rcol[k.split()[0]]]) for k, y in R.items()}
+# unused pads for realism (grey)
+for yy in (560, 590, 620, 650):
+    pin(esp, "", "r", yy - EY, EW, C["nc"], nc=True)
+    pin(esp, "", "l", yy - EY, EW, C["nc"], nc=True)
 
 # ---------------- microphones ----------------
-MW = 220
+MW = 240
 def mic(title, x, y, sig_order, sig_y, strap):
-    m = box(title, x, y, MW, 200)
-    sig = {n: pin(m, n, "r", sy - y, MW) for n, sy in zip(sig_order, sig_y)}
-    vdd = pin(m, "VDD", "l", 40, MW)
-    gnd = pin(m, "GND", "l", 70, MW)
-    lr = pin(m, "L/R", "l", 130, MW)
-    vertex(strap, "text;html=1;fontSize=10;fontColor=#555;align=left;", PW + 4, 119, 110, PH, parent=m)
+    m = board("", x, y, MW, 200)
+    vertex(title, LBL + "fontStyle=1;fontSize=13;align=left;", 0, -26, 320, 22, parent=m)
+    vertex("", "ellipse;fillColor=#2b2b2b;strokeColor=#111111;strokeWidth=3;", 100, 112, 76, 76, parent=m)   # capsule
+    vertex("", "ellipse;fillColor=#444444;strokeColor=none;", 125, 137, 26, 26, parent=m)
+    sig = {n: pin(m, n, "r", sy - y, MW, C["i2s_mic"]) for n, sy in zip(sig_order, sig_y)}
+    vdd = pin(m, "VDD", "l", 40, MW, C["v33"])
+    gnd = pin(m, "GND", "l", 70, MW, C["gnd"])
+    lr = pin(m, "L/R", "l", 130, MW, C["v33"] if "3V3" in strap else C["gnd"])
+    vertex(strap, LBL + "fontSize=10;fontColor=#555555;align=left;", 8, 146, 90, 16, parent=m)
     return m, sig, vdd, gnd, lr
 
-# Mic A above, Mic B below. Bus branch columns per signal (WS outermost so nothing crosses).
 BX = {"WS": 470, "SCK": 440, "SD": 410}
-mA, sA, vA, gA, lrA = mic("Mic A - INMP441 (left channel)", 100, 140, ["WS", "SCK", "SD"], [180, 210, 240], "strap to GND")
-mB, sB, vB, gB, lrB = mic("Mic B - INMP441 (right channel)", 100, 560, ["SD", "SCK", "WS"], [600, 630, 660], "strap to 3V3")
+mA, sA, vA, gA, lrA = mic("INMP441 - Mic A (left channel)", 100, 140, ["WS", "SCK", "SD"], [180, 210, 240], "strap to GND")
+mB, sB, vB, gB, lrB = mic("INMP441 - Mic B (right channel)", 100, 560, ["SD", "SCK", "WS"], [600, 630, 660], "strap to 3V3")
 mic_y = {"WS": (180, 660), "SCK": (210, 630), "SD": (240, 600)}
 for k, esp_pin in lp.items():
-    sig = k.split()[-1]
+    sig = k.split()[-1].strip("()")
     y = L[k]; bx = BX[sig]
     d = dot(bx, y, C["i2s_mic"])
     wire(C["i2s_mic"] + ";exitX=0;exitY=0.5;", src=esp_pin, tgt=d)
     wire(C["i2s_mic"] + ";exitX=0.5;exitY=0;entryX=1;entryY=0.5;", src=d, tgt=sA[sig], points=[(bx, mic_y[sig][0])])
     wire(C["i2s_mic"] + ";exitX=0.5;exitY=1;entryX=1;entryY=0.5;", src=d, tgt=sB[sig], points=[(bx, mic_y[sig][1])])
-# power for mics: 3V3 rail x=80 up, GND rail x=60 down; L/R straps join the VDD/GND wire with a junction
 for (vdd, gnd, lr, by, strap_to) in [(vA, gA, lrA, 140, "gnd"), (vB, gB, lrB, 560, "v33")]:
     tap(vdd, "l", 80, by + 40, Y33, C["v33"])
     tap(gnd, "l", 60, by + 70, YG, C["gnd"])
     if strap_to == "gnd":
-        wire(C["gnd"] + ";exitX=0;exitY=0.5;", src=lr, points=[(60, by + 130)], tp=(60, by + 70))
-        dot(60, by + 70, C["gnd"])
+        wire(C["gnd"] + ";exitX=0;exitY=0.5;", src=lr, points=[(60, by + 130)], tp=(60, by + 70)); dot(60, by + 70, C["gnd"])
     else:
-        wire(C["v33"] + ";exitX=0;exitY=0.5;", src=lr, points=[(80, by + 130)], tp=(80, by + 40))
-        dot(80, by + 40, C["v33"])
+        wire(C["v33"] + ";exitX=0;exitY=0.5;", src=lr, points=[(80, by + 130)], tp=(80, by + 40)); dot(80, by + 40, C["v33"])
 
 # ---------------- right side modules ----------------
 RX_ = 1000; RW = 260
-R5, R33, RG = 1430, 1450, 1470  # rails on the far right
-def right_box(title, y, h):
-    return box(title, RX_, y, RW, h)
+R5, R33, RG = 1430, 1450, 1470
+def right_board(title, y, h):
+    b = board("", RX_, y, RW, h)
+    vertex(title, LBL + "fontStyle=1;fontSize=13;align=left;", 0, -26, 360, 22, parent=b)
+    return b
+def sig(color, a, b):
+    wire(color + ";exitX=1;exitY=0.5;entryX=0;entryY=0.5;", src=a, tgt=b)
 
-# AHT20 + BMP280 (I2C)
-env = right_box("AHT20 + BMP280 (eXinko I2C module)\nAHT20 0x38, BMP280 0x76 (or 0x77)", 250, 140)
-e_sda = pin(env, "SDA", "l", 90, RW); e_scl = pin(env, "SCL", "l", 120, RW)
-e_vdd = pin(env, "VDD", "r", 90, RW); e_gnd = pin(env, "GND", "r", 120, RW)
-wire(C["i2c"] + ";exitX=1;exitY=0.5;entryX=0;entryY=0.5;", src=rp["GPIO1  SDA"], tgt=e_sda)
-wire(C["i2c"] + ";exitX=1;exitY=0.5;entryX=0;entryY=0.5;", src=rp["GPIO2  SCL"], tgt=e_scl)
+env = right_board("AHT20 + BMP280 (I2C, 0x38 / 0x76)", 250, 140)
+e_sda = pin(env, "SDA", "l", 90, RW, C["i2c"]); e_scl = pin(env, "SCL", "l", 120, RW, C["i2c"])
+e_vdd = pin(env, "VDD", "r", 90, RW, C["v33"]); e_gnd = pin(env, "GND", "r", 120, RW, C["gnd"])
+sig(C["i2c"], rp["GPIO1  (SDA)"], e_sda); sig(C["i2c"], rp["GPIO2  (SCL)"], e_scl)
 tap(e_vdd, "r", R33, 340, Y33, C["v33"]); tap(e_gnd, "r", RG, 370, YG, C["gnd"])
 
-# MAX98357A amp
-amp = right_box("MAX98357A I2S amplifier (mono)", 420, 240)
-a_lrc = pin(amp, "LRC", "l", 40, RW); a_bclk = pin(amp, "BCLK", "l", 70, RW); a_din = pin(amp, "DIN", "l", 100, RW)
-pin(amp, "GAIN  n/c (9 dB)", "l", 140, RW, PIN_NC); pin(amp, "SD  n/c", "l", 170, RW, PIN_NC)
-a_vin = pin(amp, "VIN", "r", 40, RW); a_gnd = pin(amp, "GND", "r", 200, RW)
-a_p = pin(amp, "+", "r", 120, RW); a_m = pin(amp, "-", "r", 150, RW)
-wire(C["i2s_spk"] + ";exitX=1;exitY=0.5;entryX=0;entryY=0.5;", src=rp["GPIO8  LRCLK"], tgt=a_lrc)
-wire(C["i2s_spk"] + ";exitX=1;exitY=0.5;entryX=0;entryY=0.5;", src=rp["GPIO9  BCLK"], tgt=a_bclk)
-wire(C["i2s_spk"] + ";exitX=1;exitY=0.5;entryX=0;entryY=0.5;", src=rp["GPIO10  DIN"], tgt=a_din)
+amp = right_board("MAX98357A I2S amplifier", 420, 240)
+a_lrc = pin(amp, "LRCLK", "l", 40, RW, C["i2s_spk"]); a_bclk = pin(amp, "BCLK", "l", 70, RW, C["i2s_spk"]); a_din = pin(amp, "DIN", "l", 100, RW, C["i2s_spk"])
+pin(amp, "GAIN   n/c (9 dB)", "l", 140, RW, C["nc"], nc=True); pin(amp, "SD   n/c", "l", 170, RW, C["nc"], nc=True)
+a_vin = pin(amp, "Vin", "r", 40, RW, C["v5"]); a_gnd = pin(amp, "GND", "r", 200, RW, C["gnd"])
+a_p = pin(amp, "SPK +", "r", 120, RW, C["spk"]); a_m = pin(amp, "SPK -", "r", 150, RW, C["spk"])
+sig(C["i2s_spk"], rp["GPIO8  (LRCLK)"], a_lrc); sig(C["i2s_spk"], rp["GPIO9  (BCLK)"], a_bclk); sig(C["i2s_spk"], rp["GPIO10  (DIN)"], a_din)
 tap(a_vin, "r", R5, 460, Y5, C["v5"]); tap(a_gnd, "r", RG, 620, YG, C["gnd"])
-# speaker
-spk = box("Speaker\n3 W 8 ohm, JST-PH", 1290, 480, 110, 120)
-s_p = pin(spk, "+", "l", 60, 110); s_m = pin(spk, "-", "l", 90, 110)
-wire(C["spk"] + ";exitX=1;exitY=0.5;entryX=0;entryY=0.5;", src=a_p, tgt=s_p)
-wire(C["spk"] + ";exitX=1;exitY=0.5;entryX=0;entryY=0.5;", src=a_m, tgt=s_m)
+# loudspeaker symbol
+spk = vertex("", "shape=mxgraph.electrical.electro-mechanical.loudspeaker;html=1;fillColor=#333333;strokeColor=#111111;strokeWidth=2;",
+             1310, 505, 40, 80)
+vertex("3 W 8 ohm speaker\n(JST-PH 2.0)", LBL + "fontSize=11;align=center;whiteSpace=wrap;", 1270, 590, 120, 34)
+wire(C["spk"] + ";exitX=1;exitY=0.5;entryX=0;entryY=0.35;", src=a_p, tgt=spk)
+wire(C["spk"] + ";exitX=1;exitY=0.5;entryX=0;entryY=0.65;", src=a_m, tgt=spk)
 
-# LD2410C radar
-rad = right_box("HLK-LD2410C mmWave radar\nUART 256000 8N1", 690, 140)
-r_rx = pin(rad, "RX", "l", 70, RW); r_tx = pin(rad, "TX", "l", 100, RW)
-r_vcc = pin(rad, "VCC", "r", 70, RW); r_gnd = pin(rad, "GND", "r", 100, RW)
-wire(C["uart"] + ";exitX=1;exitY=0.5;entryX=0;entryY=0.5;", src=rp["GPIO12  TX"], tgt=r_rx)
-wire(C["uart"] + ";exitX=1;exitY=0.5;entryX=0;entryY=0.5;", src=rp["GPIO13  RX"], tgt=r_tx)
+rad = right_board("HLK-LD2410C mmWave radar (UART 256000 8N1)", 690, 140)
+r_rx = pin(rad, "RX", "l", 70, RW, C["uart"]); r_tx = pin(rad, "TX", "l", 100, RW, C["uart"])
+r_vcc = pin(rad, "5V", "r", 70, RW, C["v5"]); r_gnd = pin(rad, "GND", "r", 100, RW, C["gnd"])
+sig(C["uart"], rp["GPIO12  (TX)"], r_rx); sig(C["uart"], rp["GPIO13  (RX)"], r_tx)
 tap(r_vcc, "r", R5, 760, Y5, C["v5"]); tap(r_gnd, "r", RG, 790, YG, C["gnd"])
 
 # ---------------- title, legend, notes ----------------
@@ -171,16 +197,16 @@ for i, (name, k) in enumerate(rows):
 vertex("<b>Notes</b><br>"
        "1. Both mics share WS/SCK/SD; dots = wire junctions.<br>"
        "2. Mic A L/R strapped to GND = left slot, Mic B L/R to 3V3 = right slot.<br>"
-       "3. MAX98357A VIN and LD2410C VCC on 5 V; mics and env sensor on 3.3 V.<br>"
+       "3. MAX98357A Vin and LD2410C 5V on 5 V; mics and env sensor on 3.3 V.<br>"
        "4. GAIN and SD left floating (9 dB, mono mix).<br>"
-       "5. ESP32 GPIO12 (TX) feeds radar RX; radar TX returns on GPIO13 (RX).<br>6. GPIO0 = on-board BOOT button; USB-C = flash and logs.",
+       "5. ESP32 GPIO12 (TX) feeds radar RX; radar TX returns on GPIO13 (RX).<br>"
+       "6. GPIO0 = BOOT button; USB-C = 5 V in and USB-serial-JTAG logs.",
        "text;html=1;align=left;verticalAlign=top;fontSize=11;whiteSpace=wrap;spacing=6;"
-       "rounded=0;strokeColor=#666666;fillColor=#ffffff;", 260, 780, 280, 170, raw=True)
+       "rounded=0;strokeColor=#666666;fillColor=#ffffff;", 260, 780, 230, 200)
 
 xml = ('<?xml version="1.0" encoding="UTF-8"?>\n<mxfile host="drawio" version="26.0.0"><diagram name="wiring">'
        '<mxGraphModel grid="1" gridSize="10" page="0"><root><mxCell id="0"/><mxCell id="1" parent="0"/>'
        + "".join(cells) + "</root></mxGraphModel></diagram></mxfile>\n")
-import os
 out = os.path.join(os.path.dirname(os.path.abspath(__file__)), "wiring.drawio")
 open(out, "w").write(xml)
 print(out, len(cells), "cells")

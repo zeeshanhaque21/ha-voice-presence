@@ -49,6 +49,13 @@ Without both INMP441s + MAX98357 + speaker:
 - Boot button can still start Assist, but the mic stream is floating noise.
 - Test HA Assist itself from the phone/browser while waiting on parts.
 
+## Wiring diagram
+
+![ESP32-S3 voice + presence wiring](docs/figures/circuit_diagram.png)
+
+Full-system schematic: dual INMP441 (GPIO4 WS, GPIO5 SCK, GPIO6 SD), MAX98357A (GPIO8 LRCLK, GPIO9 BCLK, GPIO10 DIN, 5 V), LD2410C (GPIO12 TX, GPIO13 RX, 5 V), AHT20+BMP280 (GPIO1 SDA, GPIO2 SCL, 3.3 V).
+AI-generated and reviewed (7.8/10, see `docs/figures/circuit_diagram_review_log.json`); the tables below are authoritative when they disagree.
+
 ## Dual microphone wiring
 
 The enclosure and `voice-presence-s3-4mb.yaml` now use two INMP441 modules as a

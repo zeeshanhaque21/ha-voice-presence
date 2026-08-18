@@ -101,7 +101,8 @@ Four M2 screws still hold the L-lid, but they are no longer all on the top plate
 The forward pair stays on the top face at y = 1.0, x = ±53.5 mm, clear of both lid-mounted microphone pockets.
 Those two stop the top plate cantilevering forward and releasing the speaker posts, which engage by only 1.9 mm.
 
-The rear pair goes through the USB face, which is the lid's rear panel, at x = ±53.5 mm, z = 9 mm.
+The rear pair goes through the USB face, which is the lid's rear panel, at x = ±47.0 mm, z = 9 mm.
+Those centres sit inboard of the panel side edge, which pulls inward to about x = ±50.3 at that height, so the 6.4 mm counterbores stay complete circles instead of being clipped at the corners.
 Heads sit in 6.4 mm counterbores on the outer panel.
 The screws pass along Y into floor-tied bosses at about y = 10.7 mm, z = 7.6 mm, with about 5.4 mm of thread engagement, clear of the USB cutout, rear vents, and the ESP32 pocket.
 

@@ -59,15 +59,15 @@ def pin(parent, label, side, py, bw, color, nc=False):
     return pad
 
 # ---------------- power buses ----------------
-Y5, Y33, YG = 60, 90, 1000
+Y5, Y33, YG = 60, 90, 1080
 X0, X1 = 40, 1500
 BUS = "edgeStyle=none;html=1;endArrow=none;startArrow=none;strokeWidth=3;strokeColor={c};"
 edge(BUS.format(c=C["v5"]), sp=(X0, Y5), tp=(X1, Y5))
 edge(BUS.format(c=C["v33"]), sp=(X0, Y33), tp=(X1, Y33))
 edge(BUS.format(c=C["gnd"]), sp=(X0, YG), tp=(X1, YG))
 TXT = "text;html=1;align=left;verticalAlign=middle;fontSize=12;fontStyle=1;fontColor={c};"
-vertex("5 V bus (ESP32 5V pin / USB VBUS)", TXT.format(c=C["v5"]), X0, Y5 - 26, 300, 20)
-vertex("3.3 V bus (ESP32 3V3 pin)", TXT.format(c=C["v33"]), X0 + 130, Y33 - 26, 260, 20)
+vertex("5 V bus = USB-C VBUS, taken from the ESP32 5V pin", TXT.format(c=C["v5"]), X0, Y5 - 26, 400, 20)
+vertex("3.3 V bus = ESP32 on-board regulator (3V3 pin)", TXT.format(c=C["v33"]), X0 + 130, Y33 - 26, 320, 20)
 vertex("GND bus (common ground)", TXT.format(c=C["gnd"]), X0, YG + 4, 300, 20)
 
 def tap(pad, side, rail_x, py, bus_y, color):
@@ -94,7 +94,9 @@ vertex("", "rounded=1;arcSize=50;fillColor=#9e9e9e;strokeColor=#333333;", EW - 7
 vertex("BOOT", LBL + "fontSize=9;align=center;", 38, EH - 58, 48, 14, parent=esp)
 vertex("RST", LBL + "fontSize=9;align=center;", EW - 86, EH - 58, 48, 14, parent=esp)
 vertex("", "rounded=1;arcSize=50;fillColor=#c8c8c8;strokeColor=#333333;strokeWidth=2;", EW // 2 - 30, EH - 44, 60, 30, parent=esp)
-vertex("USB-C: 5 V in + USB-serial-JTAG", LBL + "fontSize=10;align=center;fontColor=#555555;", 0, EH + 4, EW, 16, parent=esp)
+vertex("USB-C: sole power input (5 V) + USB-serial-JTAG", LBL + "fontSize=10;align=left;fontColor=#555555;whiteSpace=wrap;", EW // 2 + 16, EH + 4, 200, 30, parent=esp)
+edge(f"edgeStyle=none;html=1;endArrow=block;endFill=1;strokeWidth=3;strokeColor={C['v5']};", sp=(EX + EW // 2, EY + EH + 90), tp=(EX + EW // 2, EY + EH + 2))
+vertex("USB-C PSU / phone charger\n5 V, 2 A or more", LBL + "fontSize=11;fontStyle=1;align=center;whiteSpace=wrap;", EX + EW // 2 - 90, EY + EH + 92, 180, 34)
 # power pins (top-ish, left / right edges)
 p5 = pin(esp, "5V", "l", 110, EW, C["v5"])
 p33 = pin(esp, "3V3", "l", 140, EW, C["v33"])
@@ -200,9 +202,10 @@ vertex("<b>Notes</b><br>"
        "3. MAX98357A Vin and LD2410C 5V on 5 V; mics and env sensor on 3.3 V.<br>"
        "4. GAIN and SD left floating (9 dB, mono mix).<br>"
        "5. ESP32 GPIO12 (TX) feeds radar RX; radar TX returns on GPIO13 (RX).<br>"
-       "6. GPIO0 = BOOT button; USB-C = 5 V in and USB-serial-JTAG logs.",
+       "6. GPIO0 = BOOT button.<br>"
+       "7. Whole node powered from the ESP32 USB-C port only; VBUS reaches the 5V pin, the on-board LDO makes 3.3 V. Budget for amp peaks with a 2 A supply.",
        "text;html=1;align=left;verticalAlign=top;fontSize=11;whiteSpace=wrap;spacing=6;"
-       "rounded=0;strokeColor=#666666;fillColor=#ffffff;", 260, 780, 230, 200)
+       "rounded=0;strokeColor=#666666;fillColor=#ffffff;", 260, 780, 230, 250)
 
 xml = ('<?xml version="1.0" encoding="UTF-8"?>\n<mxfile host="drawio" version="26.0.0"><diagram name="wiring">'
        '<mxGraphModel grid="1" gridSize="10" page="0"><root><mxCell id="0"/><mxCell id="1" parent="0"/>'

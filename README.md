@@ -103,6 +103,8 @@ The entities update every 60 seconds.
 
 ## Power reminder (when parts arrive)
 
+The whole node is powered through the ESP32-S3 USB-C port; the 5 V rail is the board 5V pin (USB VBUS) and 3.3 V comes from the on-board regulator.
+Use a 5 V supply rated 2 A or more so the amplifier peaks do not brown out the board.
 Power MAX98357 Vin and LD2410C VCC from **5 V**, not the S3 3.3 V pin.
 Power both INMP441 modules and the AHT20+BMP280 from 3.3 V.
 Use a common ground for every component.

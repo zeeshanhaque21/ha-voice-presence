@@ -16,6 +16,8 @@ substitutions:
   spk_lrc: GPIO8
   spk_bclk: GPIO9
   spk_din: GPIO10
+  # MAX98357A SD pin: high = amp on (mono mix), low = shutdown. Kills idle hiss between replies.
+  spk_sd: GPIO7
   # LD2410C UART. Power VCC from 5 V. Cross TX/RX.
   radar_tx: GPIO12
   radar_rx: GPIO13
@@ -136,6 +138,13 @@ sensor:
     update_interval: 60s
 
 switch:
+  - platform: gpio
+    pin: ${spk_sd}
+    id: amp_enable
+    name: Amplifier
+    icon: mdi:volume-high
+    entity_category: config
+    restore_mode: ALWAYS_OFF
   - platform: template
     name: Use Wake Word
     id: use_wake_word
@@ -207,16 +216,20 @@ voice_assistant:
   noise_suppression_level: 2
   auto_gain: 31dBFS
   volume_multiplier: 2.0
+  on_tts_start:
+    - switch.turn_on: amp_enable
   on_end:
     - wait_until:
         not:
           voice_assistant.is_running:
+    - switch.turn_off: amp_enable
     - if:
         condition:
           switch.is_on: use_wake_word
         then:
           - micro_wake_word.start:
   on_error:
+    - switch.turn_off: amp_enable
     - if:
         condition:
           switch.is_on: use_wake_word

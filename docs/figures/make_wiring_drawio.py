@@ -108,13 +108,15 @@ wire(C["gnd"] + ";exitX=0;exitY=0.5;", src=pg, points=[(EX - 40, EY + 660)], tp=
 L = {"GPIO4  (WS)": 400, "GPIO5  (SCK)": 430, "GPIO6  (SD)": 460}
 R = {"GPIO1  (SDA)": 340, "GPIO2  (SCL)": 370,
      "GPIO8  (LRCLK)": 460, "GPIO9  (BCLK)": 490, "GPIO10  (DIN)": 520,
+     "GPIO7  (AMP SD)": 590,
      "GPIO12  (TX)": 760, "GPIO13  (RX)": 790}
 lp = {k: pin(esp, k, "l", y - EY, EW, C["i2s_mic"]) for k, y in L.items()}
-rcol = {"GPIO1": "i2c", "GPIO2": "i2c", "GPIO8": "i2s_spk", "GPIO9": "i2s_spk", "GPIO10": "i2s_spk", "GPIO12": "uart", "GPIO13": "uart"}
+rcol = {"GPIO1": "i2c", "GPIO2": "i2c", "GPIO8": "i2s_spk", "GPIO9": "i2s_spk", "GPIO10": "i2s_spk", "GPIO7": "i2s_spk", "GPIO12": "uart", "GPIO13": "uart"}
 rp = {k: pin(esp, k, "r", y - EY, EW, C[rcol[k.split()[0]]]) for k, y in R.items()}
 # unused pads for realism (grey)
-for yy in (560, 590, 620, 650):
+for yy in (560, 620, 650):
     pin(esp, "", "r", yy - EY, EW, C["nc"], nc=True)
+for yy in (560, 590, 620, 650):
     pin(esp, "", "l", yy - EY, EW, C["nc"], nc=True)
 
 # ---------------- microphones ----------------
@@ -168,10 +170,11 @@ tap(e_vdd, "r", R33, 340, Y33, C["v33"]); tap(e_gnd, "r", RG, 370, YG, C["gnd"])
 
 amp = right_board("MAX98357A I2S amplifier", 420, 240)
 a_lrc = pin(amp, "LRCLK", "l", 40, RW, C["i2s_spk"]); a_bclk = pin(amp, "BCLK", "l", 70, RW, C["i2s_spk"]); a_din = pin(amp, "DIN", "l", 100, RW, C["i2s_spk"])
-pin(amp, "GAIN   n/c (9 dB)", "l", 140, RW, C["nc"], nc=True); pin(amp, "SD   n/c", "l", 170, RW, C["nc"], nc=True)
+pin(amp, "GAIN   n/c (9 dB)", "l", 140, RW, C["nc"], nc=True); a_sd = pin(amp, "SD (enable)", "l", 170, RW, C["i2s_spk"])
 a_vin = pin(amp, "Vin", "r", 40, RW, C["v5"]); a_gnd = pin(amp, "GND", "r", 200, RW, C["gnd"])
 a_p = pin(amp, "SPK +", "r", 120, RW, C["spk"]); a_m = pin(amp, "SPK -", "r", 150, RW, C["spk"])
 sig(C["i2s_spk"], rp["GPIO8  (LRCLK)"], a_lrc); sig(C["i2s_spk"], rp["GPIO9  (BCLK)"], a_bclk); sig(C["i2s_spk"], rp["GPIO10  (DIN)"], a_din)
+sig(C["i2s_spk"], rp["GPIO7  (AMP SD)"], a_sd)
 tap(a_vin, "r", R5, 460, Y5, C["v5"]); tap(a_gnd, "r", RG, 620, YG, C["gnd"])
 # loudspeaker symbol
 spk = vertex("", "shape=mxgraph.electrical.electro-mechanical.loudspeaker;html=1;fillColor=#333333;strokeColor=#111111;strokeWidth=2;",
@@ -200,7 +203,7 @@ vertex("<b>Notes</b><br>"
        "1. Both mics share WS/SCK/SD; dots = wire junctions.<br>"
        "2. Mic A L/R strapped to GND = left slot, Mic B L/R to 3V3 = right slot.<br>"
        "3. MAX98357A Vin and LD2410C 5V on 5 V; mics and env sensor on 3.3 V.<br>"
-       "4. GAIN and SD left floating (9 dB, mono mix).<br>"
+       "4. GAIN floating = 9 dB. SD driven by GPIO7: high = amp on (mono mix), low = shutdown between replies.<br>"
        "5. ESP32 GPIO12 (TX) feeds radar RX; radar TX returns on GPIO13 (RX).<br>"
        "6. GPIO0 = BOOT button.<br>"
        "7. Whole node powered from the ESP32 USB-C port only; VBUS reaches the 5V pin, the on-board LDO makes 3.3 V. Budget for amp peaks with a 2 A supply.",

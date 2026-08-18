@@ -101,6 +101,14 @@ It expects the AHT20 at `0x38` and the BMP280 at `0x76`.
 If pressure never appears, the clone may be strapped to `0x77`; the boot I2C scan will show which.
 The entities update every 60 seconds.
 
+## MAX98357A GAIN and SD
+
+GAIN is left floating: 9 dB, plenty for the 3 W 8 ohm speaker; software volume does the rest.
+SD (shutdown/mode) is driven by GPIO7 as the `Amplifier` switch.
+The voice assistant turns it on at `on_tts_start` and off after `on_end`/`on_error`, so the amp is powered down between replies and idle hiss disappears.
+High = amp on with mono mix, low = shutdown.
+Leave SD unwired if you prefer; the breakout pulls it up and the amp stays on.
+
 ## Power reminder (when parts arrive)
 
 The whole node is powered through the ESP32-S3 USB-C port; the 5 V rail is the board 5V pin (USB VBUS) and 3.3 V comes from the on-board regulator.

@@ -18,6 +18,10 @@ substitutions:
   spk_din: GPIO10
   # MAX98357A SD pin: high = amp on (mono mix), low = shutdown. Kills idle hiss between replies.
   spk_sd: GPIO7
+
+  # Front panel: momentary button to GND (internal pull-up), LED via 330 ohm to GND.
+  button_pin: GPIO3
+  led_pin: GPIO11
   # LD2410C UART. Power VCC from 5 V. Cross TX/RX.
   radar_tx: GPIO12
   radar_rx: GPIO13
@@ -56,6 +60,7 @@ api:
   encryption:
     key: !secret api_encryption_key
   on_client_connected:
+    - script.execute: led_idle
     - if:
         condition:
           switch.is_on: use_wake_word
@@ -102,6 +107,30 @@ binary_sensor:
     name: Boot Button
     id: boot_button
     on_press:
+      - script.execute: toggle_assist
+  - platform: gpio
+    pin:
+      number: ${button_pin}
+      mode: INPUT_PULLUP
+      inverted: true
+    name: Front Button
+    id: front_button
+    on_multi_click:
+      # short press: start or stop a conversation
+      - timing:
+          - ON for at most 1s
+          - OFF for at least 0.2s
+        then:
+          - script.execute: toggle_assist
+      # long press: toggle wake word (mic mute)
+      - timing:
+          - ON for at least 1.5s
+        then:
+          - switch.toggle: use_wake_word
+
+script:
+  - id: toggle_assist
+    then:
       - if:
           condition:
             voice_assistant.is_running:
@@ -109,6 +138,49 @@ binary_sensor:
             - voice_assistant.stop:
           else:
             - voice_assistant.start:
+  - id: led_idle
+    then:
+      - if:
+          condition:
+            switch.is_on: use_wake_word
+          then:
+            - light.turn_off: status_led
+          else:
+            # wake word off = muted: dim steady glow
+            - light.turn_on:
+                id: status_led
+                brightness: 15%
+                effect: none
+
+output:
+  - platform: ledc
+    pin: ${led_pin}
+    id: led_pwm
+
+light:
+  - platform: monochromatic
+    output: led_pwm
+    id: status_led
+    name: Status LED
+    restore_mode: ALWAYS_OFF
+    default_transition_length: 100ms
+    effects:
+      - pulse:
+          name: thinking
+          transition_length: 250ms
+          update_interval: 250ms
+      - pulse:
+          name: replying
+          transition_length: 700ms
+          update_interval: 700ms
+      - strobe:
+          name: error
+          colors:
+            - state: true
+              brightness: 100%
+              duration: 100ms
+            - state: false
+              duration: 100ms
 
 sensor:
   - platform: ld2410
@@ -158,8 +230,10 @@ switch:
               voice_assistant.is_running:
           then:
             - micro_wake_word.start:
+      - script.execute: led_idle
     on_turn_off:
       - micro_wake_word.stop:
+      - script.execute: led_idle
 
 i2s_audio:
   - id: i2s_mic
@@ -216,13 +290,26 @@ voice_assistant:
   noise_suppression_level: 2
   auto_gain: 31dBFS
   volume_multiplier: 2.0
+  on_listening:
+    - light.turn_on:
+        id: status_led
+        brightness: 100%
+        effect: none
+  on_stt_end:
+    - light.turn_on:
+        id: status_led
+        effect: thinking
   on_tts_start:
     - switch.turn_on: amp_enable
+    - light.turn_on:
+        id: status_led
+        effect: replying
   on_end:
     - wait_until:
         not:
           voice_assistant.is_running:
     - switch.turn_off: amp_enable
+    - script.execute: led_idle
     - if:
         condition:
           switch.is_on: use_wake_word
@@ -230,6 +317,11 @@ voice_assistant:
           - micro_wake_word.start:
   on_error:
     - switch.turn_off: amp_enable
+    - light.turn_on:
+        id: status_led
+        effect: error
+    - delay: 1s
+    - script.execute: led_idle
     - if:
         condition:
           switch.is_on: use_wake_word

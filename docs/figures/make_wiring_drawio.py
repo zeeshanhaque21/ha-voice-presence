@@ -29,7 +29,7 @@ def edge(style, src=None, tgt=None, points=(), sp=None, tp=None, label=""):
 
 # net colours (match old reference: red 5V, orange 3V3, black GND, blue mic I2S, green amp I2S, purple UART, teal I2C)
 C = dict(v5="#d62728", v33="#e07b00", gnd="#000000", i2s_mic="#1f77b4", i2s_spk="#2ca02c",
-         uart="#9467bd", i2c="#0e9aa7", spk="#8c564b", nc="#999999")
+         uart="#9467bd", i2c="#0e9aa7", spk="#8c564b", led="#c9a200", btn="#555555", nc="#999999")
 def wire(color, **kw):
     style = (f"edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=none;startArrow=none;"
              f"strokeWidth=2.5;jumpStyle=arc;jumpSize=8;strokeColor={color};fontSize=10;")
@@ -59,7 +59,7 @@ def pin(parent, label, side, py, bw, color, nc=False):
     return pad
 
 # ---------------- power buses ----------------
-Y5, Y33, YG = 60, 90, 1080
+Y5, Y33, YG = 60, 90, 1120
 X0, X1 = 40, 1500
 BUS = "edgeStyle=none;html=1;endArrow=none;startArrow=none;strokeWidth=3;strokeColor={c};"
 edge(BUS.format(c=C["v5"]), sp=(X0, Y5), tp=(X1, Y5))
@@ -108,13 +108,13 @@ wire(C["gnd"] + ";exitX=0;exitY=0.5;", src=pg, points=[(EX - 40, EY + 660)], tp=
 L = {"GPIO4  (WS)": 400, "GPIO5  (SCK)": 430, "GPIO6  (SD)": 460}
 R = {"GPIO1  (SDA)": 340, "GPIO2  (SCL)": 370,
      "GPIO8  (LRCLK)": 460, "GPIO9  (BCLK)": 490, "GPIO10  (DIN)": 520,
-     "GPIO7  (AMP SD)": 590,
+     "GPIO7  (AMP SD)": 590, "GPIO11  (LED)": 620, "GPIO3  (BTN)": 650,
      "GPIO12  (TX)": 760, "GPIO13  (RX)": 790}
 lp = {k: pin(esp, k, "l", y - EY, EW, C["i2s_mic"]) for k, y in L.items()}
-rcol = {"GPIO1": "i2c", "GPIO2": "i2c", "GPIO8": "i2s_spk", "GPIO9": "i2s_spk", "GPIO10": "i2s_spk", "GPIO7": "i2s_spk", "GPIO12": "uart", "GPIO13": "uart"}
+rcol = {"GPIO1": "i2c", "GPIO2": "i2c", "GPIO8": "i2s_spk", "GPIO9": "i2s_spk", "GPIO10": "i2s_spk", "GPIO7": "i2s_spk", "GPIO11": "led", "GPIO3": "btn", "GPIO12": "uart", "GPIO13": "uart"}
 rp = {k: pin(esp, k, "r", y - EY, EW, C[rcol[k.split()[0]]]) for k, y in R.items()}
 # unused pads for realism (grey)
-for yy in (560, 620, 650):
+for yy in (560,):
     pin(esp, "", "r", yy - EY, EW, C["nc"], nc=True)
 for yy in (560, 590, 620, 650):
     pin(esp, "", "l", yy - EY, EW, C["nc"], nc=True)
@@ -189,13 +189,25 @@ r_vcc = pin(rad, "5V", "r", 70, RW, C["v5"]); r_gnd = pin(rad, "GND", "r", 100, 
 sig(C["uart"], rp["GPIO12  (TX)"], r_rx); sig(C["uart"], rp["GPIO13  (RX)"], r_tx)
 tap(r_vcc, "r", R5, 760, Y5, C["v5"]); tap(r_gnd, "r", RG, 790, YG, C["gnd"])
 
+# ---------------- front panel: LED + button ----------------
+fp = right_board("Front panel", 880, 110)
+fp_led = pin(fp, "LED +  (330 ohm)", "l", 40, RW, C["led"]); fp_btn = pin(fp, "BTN", "l", 70, RW, C["btn"])
+fp_gnd = pin(fp, "GND", "r", 55, RW, C["gnd"])
+vertex("", "shape=mxgraph.electrical.opto_electronics.led_1;html=1;strokeColor=#000000;fillColor=#c9a200;rotation=0;", RX_ + 150, 880 + 26, 40, 24)
+vertex("", "shape=mxgraph.electrical.electro-mechanical.pushbuttonMakeSwitch2;elSwitchState=1;html=1;strokeColor=#000000;", RX_ + 140, 880 + 58, 60, 28)
+vertex("330 R", LBL + "fontSize=9;align=center;", RX_ + 145, 880 + 4, 50, 14)
+# LED and button wires: ESP GPIO11 -> LED (through resistor), GPIO3 -> BTN, other legs to panel GND -> bus
+wire(C["led"] + ";exitX=1;exitY=0.5;entryX=0;entryY=0.5;", src=rp["GPIO11  (LED)"], tgt=fp_led, points=[(940, 620), (940, 920)])
+wire(C["btn"] + ";exitX=1;exitY=0.5;entryX=0;entryY=0.5;", src=rp["GPIO3  (BTN)"], tgt=fp_btn, points=[(960, 650), (960, 950)])
+tap(fp_gnd, "r", RG, 935, YG, C["gnd"])
+
 # ---------------- title, legend, notes ----------------
 vertex("HA voice + presence node - wiring (voice-presence-s3-4mb.yaml)",
        "text;html=1;fontSize=18;fontStyle=1;align=left;", X0, 0, 800, 30)
 leg = vertex("Legend", "rounded=0;whiteSpace=wrap;html=1;fillColor=none;strokeColor=#666666;verticalAlign=top;fontStyle=1;",
-             X0, 780, 200, 30 + 20 * 8)
+             X0, 780, 200, 30 + 20 * 10)
 rows = [("5 V", "v5"), ("3.3 V", "v33"), ("GND", "gnd"), ("I2S mic bus (shared)", "i2s_mic"),
-        ("I2S speaker", "i2s_spk"), ("UART radar", "uart"), ("I2C sensors", "i2c"), ("Speaker", "spk")]
+        ("I2S speaker", "i2s_spk"), ("UART radar", "uart"), ("I2C sensors", "i2c"), ("Speaker", "spk"), ("Status LED", "led"), ("Button", "btn")]
 for i, (name, k) in enumerate(rows):
     vertex("", f"rounded=0;html=1;fillColor={C[k]};strokeColor={C[k]};", 10, 34 + 20 * i, 30, 6, parent=leg)
     vertex(name, "text;html=1;align=left;verticalAlign=middle;fontSize=11;", 50, 27 + 20 * i, 150, 20, parent=leg)
@@ -205,10 +217,11 @@ vertex("<b>Notes</b><br>"
        "3. MAX98357A Vin and LD2410C 5V on 5 V; mics and env sensor on 3.3 V.<br>"
        "4. GAIN floating = 9 dB. SD driven by GPIO7: high = amp on (mono mix), low = shutdown between replies.<br>"
        "5. ESP32 GPIO12 (TX) feeds radar RX; radar TX returns on GPIO13 (RX).<br>"
-       "6. GPIO0 = BOOT button.<br>"
-       "7. Whole node powered from the ESP32 USB-C port only; VBUS reaches the 5V pin, the on-board LDO makes 3.3 V. Budget for amp peaks with a 2 A supply.",
+       "6. Front button GPIO3 to GND: short press = start/stop Assist, hold 1.5 s = toggle wake word. GPIO0 BOOT button does the same short press.<br>"
+       "7. Status LED on GPIO11 via 330 ohm: solid = listening, fast pulse = thinking, slow pulse = replying, strobe = error, dim = wake word off.<br>"
+       "8. Whole node powered from the ESP32 USB-C port only; VBUS reaches the 5V pin, the on-board LDO makes 3.3 V. Budget for amp peaks with a 2 A supply.",
        "text;html=1;align=left;verticalAlign=top;fontSize=11;whiteSpace=wrap;spacing=6;"
-       "rounded=0;strokeColor=#666666;fillColor=#ffffff;", 260, 780, 230, 250)
+       "rounded=0;strokeColor=#666666;fillColor=#ffffff;", 260, 780, 230, 290)
 
 xml = ('<?xml version="1.0" encoding="UTF-8"?>\n<mxfile host="drawio" version="26.0.0"><diagram name="wiring">'
        '<mxGraphModel grid="1" gridSize="10" page="0"><root><mxCell id="0"/><mxCell id="1" parent="0"/>'

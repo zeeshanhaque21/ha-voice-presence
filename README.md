@@ -109,6 +109,20 @@ The voice assistant turns it on at `on_tts_start` and off after `on_end`/`on_err
 High = amp on with mono mix, low = shutdown.
 Leave SD unwired if you prefer; the breakout pulls it up and the amp stays on.
 
+## Front button and status LED
+
+| Part | ESP32-S3 | Notes |
+|---|---|---|
+| Momentary button | GPIO3 to GND | internal pull-up, `inverted: true` |
+| LED anode via 330 ohm | GPIO11 | cathode to GND, PWM dimmed |
+
+Button: short press starts or stops an Assist conversation (same as the BOOT button); hold 1.5 s toggles `Use Wake Word` (mic mute).
+LED: solid = listening, fast pulse = thinking, slow pulse = replying, strobe = error, dim glow = wake word off, off = idle.
+Both are plain HA entities (`Front Button`, `Status LED`) so automations can reuse them.
+
+Bluetooth audio pairing is not possible on this hardware: the ESP32-S3 has BLE only, no Bluetooth Classic, so A2DP speakers or headsets cannot connect, and ESPHome has no BT audio stack either.
+GPIO3 is a strapping pin (JTAG select); the button idles high, which is the default state, so it is safe. Do not hold it during reset.
+
 ## Power reminder (when parts arrive)
 
 The whole node is powered through the ESP32-S3 USB-C port; the 5 V rail is the board 5V pin (USB VBUS) and 3.3 V comes from the on-board regulator.

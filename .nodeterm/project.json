@@ -1,0 +1,89 @@
+{
+  "version": 1,
+  "rev": 5,
+  "savedAt": "2026-08-25T17:25:12.566Z",
+  "id": "project-1o42vi9",
+  "name": "ha-voice-presence",
+  "color": "#bf5af2",
+  "viewport": {
+    "x": -770,
+    "y": -188,
+    "zoom": 1
+  },
+  "nodes": [
+    {
+      "id": "diff-mt8xqsix-9101e4b7",
+      "kind": "diff",
+      "position": {
+        "x": 850,
+        "y": 268
+      },
+      "size": {
+        "width": 860,
+        "height": 500
+      },
+      "title": "circuit_diagram.png (diff)",
+      "color": "#e0af68",
+      "group": null,
+      "cwd": ".",
+      "filePath": "docs/circuit_diagram.png",
+      "diffStaged": false
+    },
+    {
+      "id": "diff-mt8xqted-aca91567",
+      "kind": "diff",
+      "position": {
+        "x": 850,
+        "y": 268
+      },
+      "size": {
+        "width": 860,
+        "height": 500
+      },
+      "title": "circuit_diagram.png (diff)",
+      "color": "#e0af68",
+      "group": null,
+      "cwd": ".",
+      "filePath": "docs/circuit_diagram.png",
+      "diffStaged": false
+    },
+    {
+      "id": "diff-mt8xqy1a-a6049647",
+      "kind": "diff",
+      "position": {
+        "x": 850,
+        "y": 268
+      },
+      "size": {
+        "width": 860,
+        "height": 500
+      },
+      "title": "circuit_diagram.png (diff)",
+      "color": "#e0af68",
+      "group": null,
+      "cwd": ".",
+      "filePath": "docs/circuit_diagram.png",
+      "diffStaged": false
+    },
+    {
+      "id": "diff-mt8xqy5o-84a25061",
+      "kind": "diff",
+      "position": {
+        "x": 850,
+        "y": 268
+      },
+      "size": {
+        "width": 860,
+        "height": 500
+      },
+      "title": "circuit_diagram.png (diff)",
+      "color": "#e0af68",
+      "group": null,
+      "cwd": ".",
+      "filePath": "docs/circuit_diagram.png",
+      "diffStaged": false
+    }
+  ],
+  "bridges": [],
+  "ropes": []
+}

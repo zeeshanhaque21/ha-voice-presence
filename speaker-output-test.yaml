@@ -1,0 +1,184 @@
+esphome:
+  name: s3-speaker-output-test
+  friendly_name: S3 Speaker Output Test
+  on_boot:
+    priority: -100
+    then:
+      - delay: 2s
+      - script.execute: play_hardware_burst
+
+esp32:
+  board: esp32-s3-devkitc-1
+  variant: ESP32S3
+  flash_size: 4MB
+  cpu_frequency: 240MHz
+  framework:
+    type: esp-idf
+
+logger:
+  hardware_uart: USB_SERIAL_JTAG
+
+output:
+  - platform: ledc
+    pin: GPIO11
+    id: status_led_output
+
+light:
+  - platform: monochromatic
+    output: status_led_output
+    id: status_led
+    restore_mode: ALWAYS_OFF
+
+switch:
+  - platform: gpio
+    pin: GPIO7
+    id: amp_enable
+    name: Amplifier
+    restore_mode: ALWAYS_OFF
+
+i2s_audio:
+  - id: i2s_spk
+    i2s_lrclk_pin: GPIO8
+    i2s_bclk_pin: GPIO9
+
+speaker:
+  - platform: i2s_audio
+    id: test_spk
+    i2s_audio_id: i2s_spk
+    dac_type: external
+    i2s_dout_pin: GPIO10
+    channel: stereo
+    bits_per_sample: 16bit
+    sample_rate: 16000
+    buffer_duration: 500ms
+
+script:
+  - id: play_hardware_burst
+    then:
+      - switch.turn_on: amp_enable
+      - speaker.volume_set:
+          id: test_spk
+          volume: 100%
+      - speaker.play:
+          id: test_spk
+          data: !lambda |-
+            std::vector<uint8_t> data;
+            const int sample_rate = 16000;
+            const int frames = sample_rate / 10;
+            const int frequency = 1000;
+            const int period = sample_rate / frequency;
+            data.reserve(frames * 4);
+            for (int n = 0; n < frames; n++) {
+              const int phase = n % period;
+              const int triangle = phase < period / 2
+                  ? (phase * 65534 / (period / 2)) - 32767
+                  : 32767 - ((phase - period / 2) * 65534 / (period / 2));
+              const int16_t sample = static_cast<int16_t>(triangle / 4);
+              data.push_back(static_cast<uint8_t>(sample & 0xff));
+              data.push_back(static_cast<uint8_t>((sample >> 8) & 0xff));
+              data.push_back(static_cast<uint8_t>(sample & 0xff));
+              data.push_back(static_cast<uint8_t>((sample >> 8) & 0xff));
+            }
+            return data;
+      - delay: 150ms
+      - speaker.finish: test_spk
+      - switch.turn_off: amp_enable
+
+  - id: play_music
+    then:
+      - switch.turn_on: amp_enable
+      - light.turn_on: status_led
+      - speaker.volume_set:
+          id: test_spk
+          volume: 100%
+      - speaker.play:
+          id: test_spk
+          data: !lambda |-
+            std::vector<uint8_t> data;
+            const int sample_rate = 16000;
+            const int note_ms = 220;
+            const int freqs[] = {262, 330, 392, 523, 392, 330, 262};
+            const int note_count = sizeof(freqs) / sizeof(freqs[0]);
+            data.reserve(sample_rate * note_count * note_ms / 1000 * 2);
+            for (int n = 0; n < sample_rate * note_count * note_ms / 1000; n++) {
+              const int note = n / (sample_rate * note_ms / 1000);
+              const int frequency = freqs[note < note_count ? note : note_count - 1];
+              const int period = sample_rate / frequency;
+              const int phase = n % period;
+              const int half = period / 2;
+              const int triangle = phase < half
+                  ? (phase * 65534 / half) - 32767
+                  : 32767 - ((phase - half) * 65534 / half);
+              const int16_t sample = static_cast<int16_t>(triangle / 3);
+              data.push_back(static_cast<uint8_t>(sample & 0xff));
+              data.push_back(static_cast<uint8_t>((sample >> 8) & 0xff));
+            }
+            return data;
+      - delay: 1700ms
+      - speaker.finish: test_spk
+      - light.turn_off: status_led
+      - switch.turn_off: amp_enable
+
+  - id: play_voice_like
+    then:
+      - switch.turn_on: amp_enable
+      - light.turn_on: status_led
+      - speaker.volume_set:
+          id: test_spk
+          volume: 100%
+      - speaker.play:
+          id: test_spk
+          data: !lambda |-
+            std::vector<uint8_t> data;
+            const int sample_rate = 16000;
+            const int syllable_ms = 150;
+            const int freqs[] = {210, 265, 235, 310, 250, 350, 280, 220};
+            const int syllable_count = sizeof(freqs) / sizeof(freqs[0]);
+            data.reserve(sample_rate * syllable_count * syllable_ms / 1000 * 2);
+            for (int n = 0; n < sample_rate * syllable_count * syllable_ms / 1000; n++) {
+              const int syllable = n / (sample_rate * syllable_ms / 1000);
+              const int frequency = freqs[syllable < syllable_count ? syllable : syllable_count - 1];
+              const int period = sample_rate / frequency;
+              const int phase = n % period;
+              const int half = period / 2;
+              const int triangle = phase < half
+                  ? (phase * 65534 / half) - 32767
+                  : 32767 - ((phase - half) * 65534 / half);
+              const int in_syllable = n % (sample_rate * syllable_ms / 1000);
+              const int edge = sample_rate * 20 / 1000;
+              int envelope = 1;
+              if (in_syllable < edge) envelope = in_syllable / edge;
+              if (in_syllable > sample_rate * (syllable_ms - 20) / 1000)
+                envelope = (sample_rate * syllable_ms / 1000 - in_syllable) / edge;
+              const int16_t sample = static_cast<int16_t>(triangle * envelope / 3);
+              data.push_back(static_cast<uint8_t>(sample & 0xff));
+              data.push_back(static_cast<uint8_t>((sample >> 8) & 0xff));
+            }
+            return data;
+      - delay: 1250ms
+      - speaker.finish: test_spk
+      - light.turn_off: status_led
+      - switch.turn_off: amp_enable
+
+binary_sensor:
+  - platform: gpio
+    pin:
+      number: GPIO0
+      mode: INPUT_PULLUP
+      inverted: true
+    name: Play Music
+    on_press:
+      - script.execute: play_music
+  - platform: gpio
+    pin:
+      number: GPIO3
+      mode: INPUT_PULLUP
+      inverted: true
+    name: Play Voice Like
+    on_press:
+            - script.execute: play_voice_like
+
+interval:
+  - interval: 1s
+    then:
+      - script.execute: play_hardware_burst

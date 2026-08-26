@@ -370,8 +370,13 @@ class CacheManager:
         if not os.access(self.root, os.W_OK):
             raise CacheUnavailableError(f"cache root is not writable: {self.root}")
         if create_children:
-            self.tracks_root.mkdir(parents=True, exist_ok=True)
-            self.partial_root.mkdir(parents=True, exist_ok=True)
+            try:
+                self.tracks_root.mkdir(parents=True, exist_ok=True)
+                self.partial_root.mkdir(parents=True, exist_ok=True)
+            except OSError as err:
+                raise CacheUnavailableError(
+                    f"cannot create cache working directories: {err}"
+                ) from err
         elif not self.partial_root.is_dir() or not self.tracks_root.is_dir():
             raise CacheUnavailableError("cache working directories are unavailable")
         try:
@@ -405,8 +410,11 @@ class CacheManager:
         except OSError as err:
             raise CacheUnavailableError(f"cache write probe failed: {err}") from err
         finally:
-            partial.unlink(missing_ok=True)
-            published.unlink(missing_ok=True)
+            for probe_path in (partial, published):
+                try:
+                    probe_path.unlink(missing_ok=True)
+                except OSError:
+                    pass
 
     def _cleanup_stale_partials(self) -> None:
         cutoff = self._clock() - STALE_PARTIAL_AGE_SECONDS

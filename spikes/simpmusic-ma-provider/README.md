@@ -85,6 +85,8 @@ Use `http://<bridge-host>:8098` as the bridge URL and supply the bearer token if
 
 Enable the provider cache and set its root to the HAOS NAS media mount, normally `/media/simpmusic-cache`.
 Leave download concurrency at one for the first deployment.
+At startup, the provider creates its working directories and proves that the mounted root supports a flushed write, atomic rename, and delete.
+It logs the cache path plus the filesystem's total and free capacity after the probe succeeds.
 The first request streams remotely while a background job validates and atomically publishes a local copy.
 Later requests return a Music Assistant `LOCAL_FILE` stream from the completed cache.
 

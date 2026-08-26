@@ -19,7 +19,19 @@
 - **Category**: direction
 - **Planned at**: commit `b066f81`, 2026-08-26
 - **Revised for SimpMusic**: 2026-08-26
-- **Implementation**: In progress on `feat/simpmusic-persistent-provider`
+- **Implementation**: Repository changes are in progress on `feat/complete-voice-music-playback`; HAOS, NAS, and physical-device gates remain pending
+
+## Repository implementation evidence
+
+The 2026-08-26 repository implementation validates and compiles with ESPHome 2026.8.0.
+The speaker-only image decreased from 1,035,003 to 923,771 bytes while compile-time DIRAM usage increased from 107,599 to 109,223 bytes.
+The production image decreased from 1,378,559 to 1,264,431 bytes while compile-time DIRAM usage increased from 114,375 to 116,023 bytes.
+The production application reports 69 percent of the `0x3F0000` app partition free.
+These are flash and static RAM build metrics, not runtime PSRAM or playback-stability evidence.
+
+The structural configuration suite passes three tests covering both audio graphs, voice ducking restoration, and amplifier ownership.
+The SimpMusic provider passes Ruff and all 22 contract tests, including the NAS startup write probe and capacity result.
+Flashing, ten-minute playback, HAOS network-storage verification, Music Assistant entity routing, cold and warm live requests, and restart recovery remain deployment gates.
 
 ## Outcome and decision
 
@@ -57,7 +69,7 @@ Keeping cache lookup inside the SimpMusic provider avoids waiting for a Music As
 The NAS is the durable storage boundary, while the HAOS VM and Music Assistant database remain reconstructable consumers of tagged audio files and sidecar metadata.
 This design keeps provider behavior and music selection off the ESP32 and leaves the device responsible only for streaming and playback.
 
-## Current state
+## Baseline state before this implementation
 
 Relevant files:
 
@@ -71,7 +83,7 @@ Relevant files:
 - `spikes/simpmusic-ma-provider/README.md` contains build, installation, licensing, and bounded live-probe evidence.
 - `plans/001-simpmusic-nas-cache.drawio` documents the cold-request and warm-request data paths.
 
-The production I2S speaker and announcement-only media player currently look like this:
+Before this branch, the production I2S speaker and announcement-only media player looked like this:
 
 ```yaml
 # voice-presence-s3-4mb.yaml:259-282
@@ -98,7 +110,7 @@ media_player:
       num_channels: 1
 ```
 
-The voice assistant bypasses the media player and writes directly to the physical speaker:
+Before this branch, the voice assistant bypassed the media player and wrote directly to the physical speaker:
 
 ```yaml
 # voice-presence-s3-4mb.yaml:304-318
@@ -116,7 +128,7 @@ voice_assistant:
   volume_multiplier: 2.0
 ```
 
-Amplifier ownership is currently split between media-player callbacks and voice-assistant callbacks:
+Before this branch, amplifier ownership was split between media-player callbacks and voice-assistant callbacks:
 
 ```yaml
 # voice-presence-s3-4mb.yaml:283-290,328-345
@@ -193,6 +205,7 @@ Do not print or commit `secrets.yaml`.
 | Read production logs | `rtk esphome logs voice-presence-s3-4mb.yaml --device /dev/cu.usbmodem1101` | Device remains connected without reboot loops |
 | Check Home Assistant config | `ha core check` on the Home Assistant host | Reports valid configuration |
 | Test SimpMusic provider | `cd spikes/simpmusic-ma-provider && rtk uvx ruff format --check provider tests && rtk uvx ruff check provider tests && rtk uv run --with music-assistant-models==1.1.204 --with aiohttp python -m unittest discover -s tests -v` | Ruff passes and all provider tests pass |
+| Test ESPHome audio graph | `rtk uv run --with pyyaml python -m unittest discover -s tests -v` | All structural configuration tests pass |
 | Build SimpMusic bridge | `./gradlew :simpmusicBridge:installDist` in the pinned SimpMusic checkout | Gradle reports `BUILD SUCCESSFUL` |
 | Check bridge identity | `curl http://127.0.0.1:8098/v1/health` with authorization if configured | JSON identifies `simpmusic-bridge` and the pinned core commit |
 | Check bridge search | `curl --get http://127.0.0.1:8098/v1/search --data-urlencode 'query=Wheels on the Bus' --data-urlencode 'limit=3'` with authorization if configured | At least one playable track is returned |
@@ -220,6 +233,7 @@ Do not print or commit `secrets.yaml`.
 - `spikes/simpmusic-ma-provider/deploy`
 - `spikes/simpmusic-ma-provider/provider/simpmusic`
 - `spikes/simpmusic-ma-provider/tests`
+- `tests/test_voice_music_config.py`
 - `plans/001-simpmusic-nas-cache.drawio`
 - `plans/001-simpmusic-nas-cache.png`
 - `README.md` only if the user-facing behavior or wiring notes need a concise update
@@ -513,27 +527,27 @@ Ensure each full sentence occupies its own Markdown line.
 
 ## Done criteria
 
-- [ ] Both ESPHome YAML files pass `esphome config` and `esphome compile` with ESPHome 2026.8.0.
-- [ ] The production application fits the `0x3F0000` factory partition.
-- [ ] Separate announcement and media pipelines feed distinct logical mixer inputs.
-- [ ] Both pipelines use explicit measured buffer sizes rather than the 1,000,000-byte default.
-- [ ] Voice Assistant outputs through `ha_speaker` and no longer toggles the amplifier directly.
-- [ ] Voice Assistant ducks the media mixer input during an interaction and restores it on both normal end and error.
+- [x] Both ESPHome YAML files pass `esphome config` and `esphome compile` with ESPHome 2026.8.0.
+- [x] The production application fits the `0x3F0000` factory partition.
+- [x] Separate announcement and media pipelines feed distinct logical mixer inputs.
+- [x] Both pipelines use explicit measured buffer sizes rather than the 1,000,000-byte default.
+- [x] Voice Assistant outputs through `ha_speaker` and no longer toggles the amplifier directly.
+- [x] Voice Assistant ducks the media mixer input during an interaction and restores it on both normal end and error.
 - [ ] A ten-minute production stream produces no reboot, allocation failure, watchdog reset, repeated underrun, or repeated API disconnect.
 - [ ] The SimpMusic bridge builds against explicitly recorded SimpMusic and core revisions.
 - [ ] The bridge is loopback-only or protected by a bearer token and network ingress controls.
 - [ ] The bridge health endpoint reports `simpmusic-bridge` and the deployed core revision.
-- [ ] Provider lint and contract tests pass with the pinned `music-assistant-models` version.
+- [x] Provider lint and contract tests pass with the pinned `music-assistant-models` version.
 - [ ] A live SimpMusic search returns a preflighted result and its audio source accepts byte ranges.
 - [ ] HAOS mounts the NAS share at `/media/simpmusic-cache`, and the Music Assistant process can write, flush, rename, and delete a test file there.
 - [ ] The cache path reports NAS capacity and remains present after an HAOS VM restart.
 - [ ] Cold playback starts before the background cache job completes.
-- [ ] Cache jobs are deduplicated by video ID and never buffer the complete track in memory.
-- [ ] WebM/Opus sources are validated, losslessly remuxed into Ogg Opus `.opus` files, tagged, and atomically published with a sidecar.
-- [ ] Partial, invalid, interrupted, or low-space downloads never appear as completed tracks.
-- [ ] Provider startup reconstructs its completed-cache index from NAS sidecars.
+- [x] Cache jobs are deduplicated by video ID and never buffer the complete track in memory.
+- [x] WebM/Opus sources are validated, losslessly remuxed into Ogg Opus `.opus` files, tagged, and atomically published with a sidecar.
+- [x] Partial, invalid, interrupted, or low-space downloads never appear as completed tracks.
+- [x] Provider startup reconstructs its completed-cache index from NAS sidecars.
 - [ ] Cached-title search and `LOCAL_FILE` playback work while the bridge and upstream network are unavailable.
-- [ ] No separate filesystem provider introduces duplicate items for the cache directory in the first release.
+- [x] No separate filesystem provider is configured for the cache directory in the repository or deployment instructions.
 - [ ] A near-expiry stream is resolved again before playback rather than reused after expiry.
 - [ ] Invalid bridge authentication and bridge unavailability produce distinct, recoverable failures.
 - [ ] Music Assistant imports the ESPHome speaker and its proxy player is the only Assist-exposed Living Room music target.
@@ -541,9 +555,9 @@ Ensure each full sentence occupies its own Markdown line.
 - [ ] The selected item appears in the Music Assistant queue and normal pause, resume, stop, and volume controls work.
 - [ ] Wake-word behavior during self-playback is reported with a sample size and the front-button fallback remains functional.
 - [ ] `ha core check` succeeds after the Home Assistant changes.
-- [ ] No bearer tokens, copyrighted media files, resolved stream URLs, or other provider secrets are committed.
-- [ ] `rtk git diff --check` exits 0.
-- [ ] No files outside the in-scope list are modified.
+- [x] No bearer tokens, copyrighted media files, resolved stream URLs, or other provider secrets are committed.
+- [x] `rtk git diff --check` exits 0.
+- [x] No files outside the in-scope list are modified.
 - [ ] `plans/README.md` marks Plan 001 DONE only after all criteria pass.
 
 ## STOP conditions

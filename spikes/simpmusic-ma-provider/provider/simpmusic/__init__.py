@@ -172,7 +172,13 @@ class SimpMusicProvider(MusicProvider):
                 download_concurrency=concurrency,
                 minimum_free_bytes=minimum_free_mb * 1024 * 1024,
             )
-            await self._cache.start()
+            total_bytes, free_bytes = await self._cache.start()
+            self.logger.info(
+                "SimpMusic cache ready at %s: %.1f MiB free of %.1f MiB",
+                cache_root,
+                free_bytes / (1024 * 1024),
+                total_bytes / (1024 * 1024),
+            )
         except (ValueError, CacheUnavailableError) as err:
             if isinstance(err, ValueError) or not self._remote_fallback:
                 raise SetupFailedError(f"SimpMusic cache setup failed: {err}") from err

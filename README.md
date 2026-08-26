@@ -105,9 +105,23 @@ The entities update every 60 seconds.
 
 GAIN is left floating: 9 dB, plenty for the 3 W 8 ohm speaker; software volume does the rest.
 SD (shutdown/mode) is driven by GPIO7 as the `Amplifier` switch.
-The voice assistant turns it on at `on_tts_start` and off after `on_end`/`on_error`, so the amp is powered down between replies and idle hiss disappears.
+The media-player state machine is the sole owner of this switch, so voice callbacks cannot shut down the amplifier while music is playing.
+The amp turns on for media or announcements and turns off when the player is paused or idle, so idle hiss disappears.
 High = amp on with mono mix, low = shutdown.
 Leave SD unwired if you prefer; the breakout pulls it up and the amp stays on.
+
+## Voice-requested music
+
+The speaker exposes separate 48 kHz mono FLAC media and announcement pipelines through one mixer and two resamplers.
+Music Assistant can send normal queued playback to the media path while Assist responses use the announcement path.
+Starting an Assist interaction ducks music by 30 dB and restores it when the interaction finishes without altering queue state.
+
+The experimental backend lives in [`spikes/simpmusic-ma-provider`](spikes/simpmusic-ma-provider).
+It uses SimpMusic for anonymous search and stream resolution, then validates and saves completed tracks to a NAS-backed HAOS media mount for later local playback.
+See [`home-assistant/README.md`](home-assistant/README.md) for NAS, provider, player-routing, and cold-versus-warm verification steps.
+
+This device has no acoustic echo cancellation.
+Wake-word recognition during loud self-playback must be measured separately, and the front button remains the reliable interruption fallback.
 
 ## Front button and status LED
 

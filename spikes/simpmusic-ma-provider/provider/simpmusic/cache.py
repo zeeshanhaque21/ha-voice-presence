@@ -204,11 +204,13 @@ class CacheManager:
         """Release a reservation when task creation itself fails."""
         self._active.discard(video_id)
 
-    async def start(self) -> None:
-        """Create cache internals, clean stale partials, and rebuild the index."""
-        self._ensure_available(create_children=True)
+    async def start(self) -> tuple[int, int]:
+        """Validate the mounted cache, clean partials, and return total/free bytes."""
+        capacity = self._ensure_available(create_children=True)
+        self._probe_writable_root()
         self._cleanup_stale_partials()
         self.rebuild_index()
+        return capacity
 
     def rebuild_index(self) -> None:
         """Reconstruct completed entries using sidecars as commit markers."""
@@ -362,18 +364,25 @@ class CacheManager:
                 partial.unlink(missing_ok=True)
             self._active.discard(metadata.video_id)
 
-    def _ensure_available(self, *, create_children: bool) -> None:
+    def _ensure_available(self, *, create_children: bool) -> tuple[int, int]:
         if not self.root.is_dir():
             raise CacheUnavailableError(f"cache root is unavailable: {self.root}")
         if not os.access(self.root, os.W_OK):
             raise CacheUnavailableError(f"cache root is not writable: {self.root}")
         if create_children:
-            self.tracks_root.mkdir(parents=True, exist_ok=True)
-            self.partial_root.mkdir(parents=True, exist_ok=True)
+            try:
+                self.tracks_root.mkdir(parents=True, exist_ok=True)
+                self.partial_root.mkdir(parents=True, exist_ok=True)
+            except OSError as err:
+                raise CacheUnavailableError(
+                    f"cannot create cache working directories: {err}"
+                ) from err
         elif not self.partial_root.is_dir() or not self.tracks_root.is_dir():
             raise CacheUnavailableError("cache working directories are unavailable")
         try:
-            free = int(self._disk_usage(self.root).free)
+            usage = self._disk_usage(self.root)
+            total = int(getattr(usage, "total", 0))
+            free = int(usage.free)
         except OSError as err:
             raise CacheUnavailableError(
                 f"cannot inspect cache free space: {err}"
@@ -382,6 +391,30 @@ class CacheManager:
             raise CacheUnavailableError(
                 f"cache has {free} free bytes, needs {self.minimum_free_bytes}"
             )
+        return total, free
+
+    def _probe_writable_root(self) -> None:
+        """Prove the mounted root supports durable writes and atomic renames."""
+        token = uuid.uuid4().hex
+        partial = self.root / f".simpmusic-write-probe-{token}.part"
+        published = self.root / f".simpmusic-write-probe-{token}"
+        try:
+            with partial.open("xb") as output:
+                output.write(b"simpmusic-cache-probe\n")
+                output.flush()
+                os.fsync(output.fileno())
+            os.replace(partial, published)
+            _fsync_directory(self.root)
+            published.unlink()
+            _fsync_directory(self.root)
+        except OSError as err:
+            raise CacheUnavailableError(f"cache write probe failed: {err}") from err
+        finally:
+            for probe_path in (partial, published):
+                try:
+                    probe_path.unlink(missing_ok=True)
+                except OSError:
+                    pass
 
     def _cleanup_stale_partials(self) -> None:
         cutoff = self._clock() - STALE_PARTIAL_AGE_SECONDS

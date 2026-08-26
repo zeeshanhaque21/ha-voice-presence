@@ -1,0 +1,139 @@
+"""Structural contracts for the ESPHome voice and music audio graph."""
+
+from __future__ import annotations
+
+import unittest
+from pathlib import Path
+from typing import Any
+
+import yaml
+
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+class ESPHomeLoader(yaml.SafeLoader):
+    """Load ESPHome tags without resolving secrets or compiling lambdas."""
+
+
+def _construct_esphome_tag(
+    loader: ESPHomeLoader, _tag_suffix: str, node: yaml.Node
+) -> Any:
+    if isinstance(node, yaml.ScalarNode):
+        return loader.construct_scalar(node)
+    if isinstance(node, yaml.SequenceNode):
+        return loader.construct_sequence(node)
+    return loader.construct_mapping(node)
+
+
+ESPHomeLoader.add_multi_constructor("!", _construct_esphome_tag)
+
+
+def _load_config(filename: str) -> dict[str, Any]:
+    with (ROOT / filename).open(encoding="utf-8") as source:
+        return yaml.load(source, Loader=ESPHomeLoader)
+
+
+def _component_by_id(components: list[dict[str, Any]], component_id: str) -> dict[str, Any]:
+    return next(component for component in components if component.get("id") == component_id)
+
+
+class MusicAudioGraphTests(unittest.TestCase):
+    """Keep the speaker graph compatible with music and voice announcements."""
+
+    def assert_audio_graph(self, filename: str, prefix: str, physical_id: str) -> None:
+        config = _load_config(filename)
+        speakers = config["speaker"]
+        physical = _component_by_id(speakers, physical_id)
+        mixer = _component_by_id(speakers, f"{prefix}_audio_mixer")
+        announcement = _component_by_id(
+            speakers, f"{prefix}_announcement_resampler"
+        )
+        media = _component_by_id(speakers, f"{prefix}_media_resampler")
+
+        self.assertEqual(physical["platform"], "i2s_audio")
+        self.assertEqual(physical["sample_rate"], 48000)
+        self.assertEqual(physical["channel"], "mono")
+        self.assertEqual(physical["bits_per_sample"], "16bit")
+
+        self.assertEqual(mixer["platform"], "mixer")
+        self.assertEqual(mixer["output_speaker"], physical_id)
+        self.assertEqual(
+            [source["id"] for source in mixer["source_speakers"]],
+            [f"{prefix}_announcement_mixer_input", f"{prefix}_media_mixer_input"],
+        )
+
+        self.assertEqual(announcement["platform"], "resampler")
+        self.assertEqual(
+            announcement["output_speaker"], f"{prefix}_announcement_mixer_input"
+        )
+        self.assertEqual(announcement["sample_rate"], 48000)
+        self.assertEqual(media["platform"], "resampler")
+        self.assertEqual(media["output_speaker"], f"{prefix}_media_mixer_input")
+        self.assertEqual(media["sample_rate"], 48000)
+
+        player = config["media_player"][0]
+        self.assertEqual(player["volume_initial"], "30%")
+        self.assertEqual(player["buffer_size"], 192000)
+        self.assertFalse(player["task_stack_in_psram"])
+        self.assertEqual(
+            player["announcement_pipeline"],
+            {
+                "speaker": f"{prefix}_announcement_resampler",
+                "format": "FLAC",
+                "sample_rate": 48000,
+                "num_channels": 1,
+            },
+        )
+        self.assertEqual(
+            player["media_pipeline"],
+            {
+                "speaker": f"{prefix}_media_resampler",
+                "format": "FLAC",
+                "sample_rate": 48000,
+                "num_channels": 1,
+            },
+        )
+
+    def test_speaker_only_graph_has_distinct_music_and_announcement_inputs(self) -> None:
+        self.assert_audio_graph("speaker-music-test.yaml", "test", "test_speaker")
+
+    def test_production_graph_has_distinct_music_and_announcement_inputs(self) -> None:
+        self.assert_audio_graph("voice-presence-s3-4mb.yaml", "va", "va_spk")
+
+    def test_voice_assistant_ducks_music_and_does_not_own_amplifier(self) -> None:
+        config = _load_config("voice-presence-s3-4mb.yaml")
+        voice = config["voice_assistant"]
+
+        self.assertEqual(voice["media_player"], "ha_speaker")
+        self.assertNotIn("speaker", voice)
+        self.assertNotIn("amp_enable", repr(voice))
+
+        start_ducking = voice["on_start"][0]["mixer_speaker.apply_ducking"]
+        self.assertEqual(
+            start_ducking,
+            {
+                "id": "va_media_mixer_input",
+                "decibel_reduction": 30,
+                "duration": "100ms",
+            },
+        )
+        for event in ("on_end", "on_error"):
+            restore = next(
+                action["mixer_speaker.apply_ducking"]
+                for action in voice[event]
+                if "mixer_speaker.apply_ducking" in action
+            )
+            self.assertEqual(restore["id"], "va_media_mixer_input")
+            self.assertEqual(restore["decibel_reduction"], 0)
+            self.assertEqual(restore["duration"], "300ms")
+
+        player = config["media_player"][0]
+        self.assertIn("amp_enable", repr(player["on_play"]))
+        self.assertIn("amp_enable", repr(player["on_announcement"]))
+        self.assertIn("amp_enable", repr(player["on_idle"]))
+        self.assertIn("amp_enable", repr(player["on_pause"]))
+
+
+if __name__ == "__main__":
+    unittest.main()

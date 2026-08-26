@@ -264,22 +264,50 @@ speaker:
     i2s_dout_pin: ${spk_din}
     channel: mono
     bits_per_sample: 16bit
+    sample_rate: 48000
     buffer_duration: 1000ms
     timeout: never
+  - platform: mixer
+    id: va_audio_mixer
+    output_speaker: va_spk
+    source_speakers:
+      - id: va_announcement_mixer_input
+      - id: va_media_mixer_input
+    num_channels: 1
+    bits_per_sample: 16
+    task_stack_in_psram: false
+  - platform: resampler
+    id: va_announcement_resampler
+    output_speaker: va_announcement_mixer_input
+    sample_rate: 48000
+    bits_per_sample: 16
+    task_stack_in_psram: false
+  - platform: resampler
+    id: va_media_resampler
+    output_speaker: va_media_mixer_input
+    sample_rate: 48000
+    bits_per_sample: 16
+    task_stack_in_psram: false
 
-# Expose the same MAX98357A output as a Home Assistant media player.
-# A single announcement pipeline is intentional: this keeps the 4MB build
-# small and lets HA send either TTS or a direct media URL to the speaker.
+# Expose the MAX98357A through separate announcement and music inputs.
+# The mixer keeps music playing while voice announcements duck its volume.
 media_player:
   - platform: speaker
     name: Speaker
     id: ha_speaker
-    volume_initial: 100%
-    announcement_pipeline:
-      speaker: va_spk
-      format: NONE
-      sample_rate: 16000
+    volume_initial: 30%
+    media_pipeline:
+      speaker: va_media_resampler
+      format: FLAC
+      sample_rate: 48000
       num_channels: 1
+    announcement_pipeline:
+      speaker: va_announcement_resampler
+      format: FLAC
+      sample_rate: 48000
+      num_channels: 1
+    buffer_size: 192000
+    task_stack_in_psram: false
     on_play:
       - switch.turn_on: amp_enable
     on_announcement:
@@ -311,11 +339,16 @@ voice_assistant:
       channels: 0
     - microphone: va_mics
       channels: 1
-  speaker: va_spk
+  media_player: ha_speaker
   micro_wake_word: mww
   noise_suppression_level: 2
   auto_gain: 31dBFS
   volume_multiplier: 2.0
+  on_start:
+    - mixer_speaker.apply_ducking:
+        id: va_media_mixer_input
+        decibel_reduction: 30
+        duration: 100ms
   on_listening:
     - light.turn_on:
         id: status_led
@@ -326,7 +359,6 @@ voice_assistant:
         id: status_led
         effect: thinking
   on_tts_start:
-    - switch.turn_on: amp_enable
     - light.turn_on:
         id: status_led
         effect: replying
@@ -334,7 +366,10 @@ voice_assistant:
     - wait_until:
         not:
           voice_assistant.is_running:
-    - switch.turn_off: amp_enable
+    - mixer_speaker.apply_ducking:
+        id: va_media_mixer_input
+        decibel_reduction: 0
+        duration: 300ms
     - script.execute: led_idle
     - if:
         condition:
@@ -342,7 +377,10 @@ voice_assistant:
         then:
           - micro_wake_word.start:
   on_error:
-    - switch.turn_off: amp_enable
+    - mixer_speaker.apply_ducking:
+        id: va_media_mixer_input
+        decibel_reduction: 0
+        duration: 300ms
     - light.turn_on:
         id: status_led
         effect: error

@@ -46,6 +46,8 @@ Configure the Music Assistant provider with:
 - Remote fallback: true
 
 The provider creates `_partial` and `tracks` below the cache root.
+Provider startup writes and flushes a small probe file, atomically renames it inside the root, deletes it, and logs total and free capacity.
+Treat a failed probe or capacity that matches the HAOS VM disk as a mount failure.
 Only files with a completed metadata sidecar are eligible for local playback.
 
 ## Authentication boundary

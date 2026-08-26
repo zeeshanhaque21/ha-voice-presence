@@ -1,0 +1,69 @@
+"""Structural contracts for the Task CLI deployment interface."""
+
+from __future__ import annotations
+
+import unittest
+from pathlib import Path
+
+import yaml
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+class DeploymentTaskfileTests(unittest.TestCase):
+    """Keep deployment commands safe and reproducible."""
+
+    @classmethod
+    def setUpClass(cls) -> None:
+        cls.taskfile = yaml.safe_load((ROOT / "Taskfile.yml").read_text())
+        cls.tasks = cls.taskfile["tasks"]
+
+    def test_expected_deployment_tasks_are_available(self) -> None:
+        self.assertEqual(
+            {
+                "simpmusic:bridge:build",
+                "simpmusic:bridge:deploy",
+                "simpmusic:bridge:verify",
+                "simpmusic:addon:deploy",
+                "simpmusic:addon:activate",
+                "simpmusic:addon:rollback",
+                "simpmusic:deploy",
+                "simpmusic:status",
+            },
+            set(self.tasks),
+        )
+
+    def test_default_deploy_does_not_activate_custom_addon(self) -> None:
+        commands = self.tasks["simpmusic:deploy"]["cmds"]
+
+        self.assertNotIn(
+            {"task": "simpmusic:addon:activate"},
+            commands,
+        )
+        self.assertIn({"task": "simpmusic:addon:deploy"}, commands)
+
+    def test_addon_install_requires_manual_boot_and_active_nas_mount(self) -> None:
+        task = self.tasks["simpmusic:addon:deploy"]
+        rendered = repr(task)
+
+        self.assertIn("/media/simpmusic_cache", rendered)
+        self.assertIn("boot: manual", rendered)
+        self.assertIn("state: stopped", rendered)
+
+    def test_bridge_secret_matches_non_root_container_user(self) -> None:
+        rendered = repr(self.tasks["simpmusic:bridge:deploy"])
+
+        self.assertIn("chown 10001:10001", rendered)
+        self.assertIn("chmod 0400", rendered)
+        self.assertIn("SIMPMUSIC_BRIDGE_BIND_ADDRESS", rendered)
+
+    def test_activation_rolls_back_when_custom_start_fails(self) -> None:
+        rendered = repr(self.tasks["simpmusic:addon:activate"])
+
+        self.assertIn("ha apps stop {{.OFFICIAL_ADDON}}", rendered)
+        self.assertIn("ha apps start {{.OFFICIAL_ADDON}}", rendered)
+        self.assertIn("exit 1", rendered)
+
+
+if __name__ == "__main__":
+    unittest.main()

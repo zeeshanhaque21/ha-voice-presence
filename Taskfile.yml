@@ -1,0 +1,151 @@
+version: "3"
+
+vars:
+  NAS_SSH: moonscape@192.168.68.119
+  NAS_ADDRESS: 192.168.68.119
+  NAS_DEPLOY_ROOT: /home/moonscape/docker/simpmusic-bridge
+  HAOS_SSH: root@192.168.68.112
+  HAOS_ADDON_ROOT: /addons/simpmusic_music_assistant
+  BRIDGE_IMAGE: deploy-simpmusic-bridge
+  BRIDGE_DEPLOY_DIR: spikes/simpmusic-ma-provider/deploy
+  CUSTOM_ADDON: local_simpmusic_music_assistant
+  OFFICIAL_ADDON: d5369777_music_assistant
+
+tasks:
+  simpmusic:bridge:build:
+    desc: Build the pinned ARM64 SimpMusic bridge image locally
+    dir: "{{.ROOT_DIR}}/{{.BRIDGE_DEPLOY_DIR}}"
+    preconditions:
+      - sh: command -v docker
+        msg: Docker is required to build the SimpMusic bridge.
+    cmds:
+      - docker compose build simpmusic-bridge
+
+  simpmusic:bridge:deploy:
+    desc: Deploy and start the authenticated SimpMusic bridge on the NAS
+    deps:
+      - simpmusic:bridge:build
+    preconditions:
+      - sh: command -v rsync
+        msg: rsync is required to copy the bridge deployment to the NAS.
+      - sh: ssh {{.NAS_SSH}} 'test -d /home/moonscape/docker'
+        msg: The NAS Docker deployment root is unavailable.
+    cmds:
+      - cmd: |
+          set -eu
+          ssh {{.NAS_SSH}} 'install -d -m 0750 {{.NAS_DEPLOY_ROOT}}'
+          rsync -a \
+            --exclude __pycache__ \
+            --exclude deploy/secrets \
+            "{{.ROOT_DIR}}/spikes/simpmusic-ma-provider/" \
+            "{{.NAS_SSH}}:{{.NAS_DEPLOY_ROOT}}/"
+          ssh {{.NAS_SSH}} '
+            set -eu
+            install -d -m 0700 {{.NAS_DEPLOY_ROOT}}/deploy/secrets
+            token={{.NAS_DEPLOY_ROOT}}/deploy/secrets/simpmusic_bridge_token.txt
+            if [ ! -f "$token" ]; then
+              umask 077
+              openssl rand -hex 32 > "$token"
+            fi
+            sudo chown 10001:10001 "$token"
+            sudo chmod 0400 "$token"
+          '
+          docker save {{.BRIDGE_IMAGE}} | gzip -1 | \
+            ssh {{.NAS_SSH}} 'gzip -d | docker load'
+          ssh {{.NAS_SSH}} '
+            set -eu
+            cd {{.NAS_DEPLOY_ROOT}}/deploy
+            SIMPMUSIC_BRIDGE_BIND_ADDRESS={{.NAS_ADDRESS}} \
+              docker compose up -d --no-build
+          '
+
+  simpmusic:bridge:verify:
+    desc: Verify bridge authentication, revision, and HAOS network reachability
+    cmds:
+      - cmd: |
+          set -eu
+          ssh {{.NAS_SSH}} '
+            set -eu
+            token=$(sudo cat {{.NAS_DEPLOY_ROOT}}/deploy/secrets/simpmusic_bridge_token.txt)
+            curl --silent --show-error --fail \
+              --header "Authorization: Bearer $token" \
+              http://127.0.0.1:8098/v1/health
+          '
+          status=$(ssh {{.HAOS_SSH}} \
+            "curl -sS -o /dev/null -w '%{http_code}' http://{{.NAS_ADDRESS}}:8098/v1/health")
+          test "$status" = "401"
+
+  simpmusic:addon:deploy:
+    desc: Assemble and install or rebuild the stopped local HAOS add-on
+    preconditions:
+      - sh: ssh {{.HAOS_SSH}} 'test -d /addons && test -d /media/simpmusic_cache'
+        msg: HAOS add-on storage or the SimpMusic NAS media mount is unavailable.
+    cmds:
+      - cmd: |
+          set -eu
+          stage_root=$(mktemp -d /tmp/simpmusic-haos.XXXXXX)
+          cleanup() {
+            test -n "$stage_root"
+            test -d "$stage_root"
+            rm -rf -- "$stage_root"
+          }
+          trap cleanup EXIT
+          python3 "{{.ROOT_DIR}}/spikes/simpmusic-ma-provider/assemble_haos_addon.py" \
+            "$stage_root/simpmusic_music_assistant"
+          scp -r "$stage_root/simpmusic_music_assistant" {{.HAOS_SSH}}:/addons/
+          ssh {{.HAOS_SSH}} '
+            set -eu
+            ha store reload
+            if ha apps info {{.CUSTOM_ADDON}} 2>/dev/null | grep -q "installed: true"; then
+              ha apps rebuild {{.CUSTOM_ADDON}}
+            else
+              ha apps install {{.CUSTOM_ADDON}}
+            fi
+            ha apps info {{.CUSTOM_ADDON}} | grep -q "boot: manual"
+            ha apps info {{.CUSTOM_ADDON}} | grep -q "state: stopped"
+          '
+
+  simpmusic:addon:activate:
+    desc: Stop the official add-on and start the validated SimpMusic add-on
+    preconditions:
+      - sh: >-
+          ssh {{.HAOS_SSH}}
+          'ha apps info {{.CUSTOM_ADDON}} | grep -q "installed: true"'
+        msg: Deploy the local SimpMusic add-on before activating it.
+    cmds:
+      - cmd: |
+          ssh {{.HAOS_SSH}} '
+            set -eu
+            ha apps stop {{.OFFICIAL_ADDON}}
+            if ! ha apps start {{.CUSTOM_ADDON}}; then
+              ha apps start {{.OFFICIAL_ADDON}}
+              exit 1
+            fi
+          '
+
+  simpmusic:addon:rollback:
+    desc: Stop the SimpMusic add-on and restore the official Music Assistant add-on
+    cmds:
+      - cmd: |
+          ssh {{.HAOS_SSH}} '
+            set -eu
+            if ha apps info {{.CUSTOM_ADDON}} | grep -q "state: started"; then
+              ha apps stop {{.CUSTOM_ADDON}}
+            fi
+            ha apps start {{.OFFICIAL_ADDON}}
+          '
+
+  simpmusic:deploy:
+    desc: Deploy the bridge and stopped HAOS add-on, then verify the bridge
+    cmds:
+      - task: simpmusic:bridge:deploy
+      - task: simpmusic:bridge:verify
+      - task: simpmusic:addon:deploy
+
+  simpmusic:status:
+    desc: Show the bridge, add-on, and NAS mount deployment state
+    cmds:
+      - ssh {{.NAS_SSH}} 'cd {{.NAS_DEPLOY_ROOT}}/deploy && docker compose ps'
+      - ssh {{.HAOS_SSH}} 'ha mounts info'
+      - ssh {{.HAOS_SSH}} 'ha apps info {{.CUSTOM_ADDON}}'
+      - ssh {{.HAOS_SSH}} 'ha apps info {{.OFFICIAL_ADDON}}'

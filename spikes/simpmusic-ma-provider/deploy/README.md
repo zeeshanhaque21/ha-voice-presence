@@ -5,9 +5,45 @@ Run the bridge on the NAS or another container host that Music Assistant can rea
 The bridge does not store downloaded music.
 The Music Assistant provider writes completed tracks to the HAOS media mount described below.
 
-## Start the bridge
+## Deploy with Task
 
-Create `deploy/secrets/simpmusic_bridge_token.txt` with a strong random token and restrict the file to its owner.
+The repository Taskfile is the supported deployment interface.
+
+Run the complete non-disruptive deployment from the repository root:
+
+```sh
+task simpmusic:deploy
+```
+
+That command builds and deploys the bridge, verifies its authenticated health and HAOS reachability, and installs or rebuilds the custom HAOS add-on in the stopped state.
+It does not stop or replace the official Music Assistant add-on.
+
+Inspect both hosts with:
+
+```sh
+task simpmusic:status
+```
+
+Only after the custom add-on is ready for a controlled runtime test, switch servers with:
+
+```sh
+task simpmusic:addon:activate
+```
+
+Restore the official server with:
+
+```sh
+task simpmusic:addon:rollback
+```
+
+The defaults target the current NAS and HAOS hosts.
+Override Task variables such as `NAS_SSH`, `NAS_ADDRESS`, or `HAOS_SSH` on the command line for another installation.
+
+## Manual bridge deployment
+
+Create `deploy/secrets/simpmusic_bridge_token.txt` with a strong random token.
+The runtime image uses UID 10001, so a Linux Compose host must give the file to UID and GID 10001 with mode `0400`.
+Keep its parent `secrets` directory private to the deployment operator.
 The `deploy/secrets` directory is ignored by Git.
 
 Set `SIMPMUSIC_BRIDGE_BIND_ADDRESS` to the NAS address reachable from the HAOS VM.

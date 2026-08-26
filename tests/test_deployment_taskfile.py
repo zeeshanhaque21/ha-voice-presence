@@ -47,6 +47,7 @@ class DeploymentTaskfileTests(unittest.TestCase):
         rendered = repr(task)
 
         self.assertIn("/media/simpmusic_cache", rendered)
+        self.assertIn("{{.PYTHON}}", rendered)
         self.assertIn("boot: manual", rendered)
         self.assertIn("state: stopped", rendered)
 

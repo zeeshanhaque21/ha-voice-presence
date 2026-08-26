@@ -8,6 +8,7 @@ vars:
   HAOS_ADDON_ROOT: /addons/simpmusic_music_assistant
   BRIDGE_IMAGE: deploy-simpmusic-bridge
   BRIDGE_DEPLOY_DIR: spikes/simpmusic-ma-provider/deploy
+  PYTHON: /usr/bin/python3
   CUSTOM_ADDON: local_simpmusic_music_assistant
   OFFICIAL_ADDON: d5369777_music_assistant
 
@@ -81,6 +82,8 @@ tasks:
   simpmusic:addon:deploy:
     desc: Assemble and install or rebuild the stopped local HAOS add-on
     preconditions:
+      - sh: test -x {{.PYTHON}}
+        msg: Set PYTHON to a working Python 3 interpreter.
       - sh: ssh {{.HAOS_SSH}} 'test -d /addons && test -d /media/simpmusic_cache'
         msg: HAOS add-on storage or the SimpMusic NAS media mount is unavailable.
     cmds:
@@ -93,7 +96,7 @@ tasks:
             rm -rf -- "$stage_root"
           }
           trap cleanup EXIT
-          python3 "{{.ROOT_DIR}}/spikes/simpmusic-ma-provider/assemble_haos_addon.py" \
+          {{.PYTHON}} "{{.ROOT_DIR}}/spikes/simpmusic-ma-provider/assemble_haos_addon.py" \
             "$stage_root/simpmusic_music_assistant"
           scp -r "$stage_root/simpmusic_music_assistant" {{.HAOS_SSH}}:/addons/
           ssh {{.HAOS_SSH}} '

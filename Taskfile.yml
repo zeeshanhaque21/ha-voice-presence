@@ -5,6 +5,7 @@ vars:
   NAS_ADDRESS: 192.168.68.119
   NAS_DEPLOY_ROOT: /home/moonscape/docker/simpmusic-bridge
   HAOS_SSH: root@192.168.68.112
+  HAOS_ADDRESS: 192.168.68.112
   HAOS_ADDON_ROOT: /addons/simpmusic_music_assistant
   BRIDGE_IMAGE: deploy-simpmusic-bridge
   BRIDGE_DEPLOY_DIR: spikes/simpmusic-ma-provider/deploy
@@ -131,7 +132,7 @@ tasks:
             fi
             attempt_count=0
             while [ "$attempt_count" -lt 60 ]; do
-              if curl -fsS http://127.0.0.1:8095/info | grep -q "\"status\": \"running\""; then
+              if curl -fsS http://{{.HAOS_ADDRESS}}:8095/info | grep -q "\"status\": \"running\""; then
                 exit 0
               fi
               attempt_count=$((attempt_count + 1))
@@ -154,7 +155,7 @@ tasks:
             ha apps start {{.OFFICIAL_ADDON}}
             attempt_count=0
             while [ "$attempt_count" -lt 60 ]; do
-              if curl -fsS http://127.0.0.1:8095/info | grep -q "\"status\": \"running\""; then
+              if curl -fsS http://{{.HAOS_ADDRESS}}:8095/info | grep -q "\"status\": \"running\""; then
                 exit 0
               fi
               attempt_count=$((attempt_count + 1))

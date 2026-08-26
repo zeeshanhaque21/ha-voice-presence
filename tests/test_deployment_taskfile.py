@@ -76,7 +76,8 @@ class DeploymentTaskfileTests(unittest.TestCase):
         self.assertNotIn("state: stopped", repr(task["preconditions"]))
         self.assertIn("ha apps stop {{.OFFICIAL_ADDON}}", rendered)
         self.assertIn("ha apps start {{.OFFICIAL_ADDON}}", rendered)
-        self.assertIn("http://127.0.0.1:8095/info", rendered)
+        self.assertIn("http://{{.HAOS_ADDRESS}}:8095/info", rendered)
+        self.assertNotIn("http://127.0.0.1:8095/info", rendered)
         self.assertIn("attempt_count", rendered)
         self.assertIn("exit 1", rendered)
 
@@ -85,7 +86,8 @@ class DeploymentTaskfileTests(unittest.TestCase):
 
         self.assertIn("ha apps stop {{.CUSTOM_ADDON}}", rendered)
         self.assertIn("ha apps start {{.OFFICIAL_ADDON}}", rendered)
-        self.assertIn("http://127.0.0.1:8095/info", rendered)
+        self.assertIn("http://{{.HAOS_ADDRESS}}:8095/info", rendered)
+        self.assertNotIn("http://127.0.0.1:8095/info", rendered)
         self.assertIn("attempt_count", rendered)
 
     def test_status_includes_nested_cached_track_files(self) -> None:

@@ -3,4 +3,6 @@ secrets.yaml
 *.bin
 .pio/
 .venv/
+__pycache__/
+*.py[cod]
 .DS_Store

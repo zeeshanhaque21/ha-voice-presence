@@ -1,0 +1,8 @@
+FROM python:3.12-slim-bookworm
+
+RUN python -m pip install --no-cache-dir numpy==2.4.2 sherpa-onnx==1.13.6
+
+WORKDIR /app
+COPY benchmark.py /app/benchmark.py
+
+ENTRYPOINT ["python", "/app/benchmark.py"]

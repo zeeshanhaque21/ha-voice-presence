@@ -1,0 +1,15 @@
+[Unit]
+Description=On-demand LiteRT-LM model proxy
+Requires=docker.service
+After=docker.service network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+WorkingDirectory=/mnt/data/llama-swap
+ExecStart=/mnt/data/llama-swap/llama-swap --config /mnt/data/llama-swap/config.yaml --listen 0.0.0.0:9379
+Restart=always
+RestartSec=2
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,245 @@
+# Minimal ESP32-S3 voice test for two INMP441 microphones and one MAX98357A.
+# Both microphones share WS/SCK/SD. Tie one L/R pin to GND and the other to 3V3.
+# Wake-word detection and unrelated peripherals are intentionally excluded.
+
+esphome:
+  name: s3-voice-presence
+  friendly_name: S3 Voice Audio Test
+  min_version: 2026.6.0
+  platformio_options:
+    board_build.flash_mode: dio
+    board_build.flash_size: 4MB
+
+external_components:
+  - source:
+      type: local
+      path: components
+    components: [voice_loopback]
+
+esp32:
+  board: esp32-s3-devkitc-1
+  variant: ESP32S3
+  flash_size: 4MB
+  cpu_frequency: 160MHz
+  partitions: partitions_4mb_ota.csv
+  framework:
+    type: esp-idf
+    sdkconfig_options:
+      CONFIG_ESP_DEFAULT_CPU_FREQ_MHZ_160: "y"
+
+psram:
+  mode: quad
+  speed: 80MHz
+
+logger:
+  hardware_uart: USB_SERIAL_JTAG
+  level: DEBUG
+  logs:
+    voice_assistant: DEBUG
+    micro_wake_word: DEBUG
+
+ota:
+  - platform: esphome
+
+api:
+  on_client_connected:
+    - if:
+        condition:
+          not:
+            voice_assistant.is_running:
+        then:
+          - micro_wake_word.start:
+  on_client_disconnected:
+    - voice_assistant.stop:
+    - micro_wake_word.stop:
+
+wifi:
+  networks:
+    - ssid: !secret wifi_ssid
+      password: !secret wifi_password
+      bssid: F6:A7:31:69:39:C3
+  fast_connect: true
+  power_save_mode: light
+  post_connect_roaming: false
+  output_power: 15dB
+
+switch:
+  - platform: gpio
+    pin: GPIO7
+    id: amp_enable
+    name: Amplifier
+    restore_mode: ALWAYS_OFF
+
+i2s_audio:
+  - id: i2s_mic
+    i2s_lrclk_pin: GPIO4
+    i2s_bclk_pin: GPIO5
+  - id: i2s_spk
+    i2s_lrclk_pin: GPIO8
+    i2s_bclk_pin: GPIO9
+
+microphone:
+  - platform: i2s_audio
+    id: test_mics
+    i2s_audio_id: i2s_mic
+    adc_type: external
+    i2s_din_pin: GPIO6
+    channel: stereo
+    pdm: false
+    bits_per_sample: 32bit
+
+speaker:
+  - platform: i2s_audio
+    id: test_speaker
+    i2s_audio_id: i2s_spk
+    dac_type: external
+    i2s_dout_pin: GPIO10
+    channel: mono
+    bits_per_sample: 16bit
+    buffer_duration: 2000ms
+    timeout: 500ms
+
+media_player:
+  - platform: speaker
+    name: Speaker
+    id: test_media_player
+    volume_initial: 100%
+    announcement_pipeline:
+      speaker: test_speaker
+      format: NONE
+      sample_rate: 16000
+      num_channels: 1
+    on_play:
+      - switch.turn_on: amp_enable
+    on_announcement:
+      - switch.turn_on: amp_enable
+    on_idle:
+      - switch.turn_off: amp_enable
+    on_pause:
+      - switch.turn_off: amp_enable
+
+button:
+  - platform: template
+    name: Record and Replay Voice
+    id: record_and_replay_voice
+    on_press:
+      - voice_assistant.stop:
+      - media_player.stop:
+          id: test_media_player
+      - delay: 250ms
+      - lambda: |-
+          id(mic_loopback).start();
+  - platform: template
+    name: Start Voice Test
+    id: start_voice_test
+    on_press:
+      - voice_assistant.start:
+  - platform: template
+    name: Stop Voice Test
+    id: stop_voice_test
+    on_press:
+      - voice_assistant.stop:
+
+script:
+  - id: rearm_wake_word
+    mode: restart
+    then:
+      # The TTS stream-end trigger runs before the voice assistant enters IDLE.
+      # Yield until cleanup finishes so microWakeWord can safely reclaim the mic.
+      - wait_until:
+          condition:
+            not:
+              voice_assistant.is_running:
+          timeout: 5s
+      - if:
+          condition:
+            not:
+              voice_assistant.is_running:
+          then:
+            - if:
+                condition:
+                  not:
+                    micro_wake_word.is_running:
+                then:
+                  - logger.log:
+                      level: INFO
+                      format: "Assistant is idle; re-arming wake word"
+                  - micro_wake_word.start:
+                else:
+                  - logger.log:
+                      level: INFO
+                      format: "Assistant is idle; wake word is already armed"
+          else:
+            - logger.log:
+                level: ERROR
+                format: "Assistant did not become idle; wake word was not re-armed"
+
+voice_loopback:
+  id: mic_loopback
+  microphone:
+    microphone: test_mics
+    channels: 1
+    gain_factor: 1
+  speaker: test_speaker
+  amplifier: amp_enable
+
+micro_wake_word:
+  id: wake_word_engine
+  microphone:
+    microphone: test_mics
+    channels: 1
+  task_stack_in_psram: true
+  models:
+    - model: hey_jarvis
+  on_wake_word_detected:
+    - voice_assistant.start:
+        wake_word: !lambda return wake_word;
+
+voice_assistant:
+  id: voice_test
+  microphone:
+    - microphone: test_mics
+      channels: 1
+  speaker: test_speaker
+  micro_wake_word: wake_word_engine
+  noise_suppression_level: 2
+  auto_gain: 31dBFS
+  volume_multiplier: 1.0
+  on_listening:
+    - switch.turn_off: amp_enable
+    - logger.log:
+        level: INFO
+        format: "Assist is listening"
+    - lambda: |-
+        id(mic_loopback).beep();
+  on_stt_end:
+    - logger.log:
+        level: INFO
+        format: 'STT recognized: "%s"'
+        args: [x.c_str()]
+  on_tts_start:
+    - switch.turn_on: amp_enable
+    - logger.log:
+        level: INFO
+        format: "TTS playback starting"
+  on_tts_stream_start:
+    - logger.log:
+        level: INFO
+        format: "TTS audio stream started"
+  on_tts_stream_end:
+    - switch.turn_off: amp_enable
+    - logger.log:
+        level: INFO
+        format: "TTS audio stream finished"
+    - script.execute: rearm_wake_word
+  on_end:
+    - logger.log:
+        level: INFO
+        format: "Assist pipeline complete"
+  on_error:
+    - switch.turn_off: amp_enable
+    - logger.log:
+        level: INFO
+        format: 'Assist error: %s - %s'
+        args: [code.c_str(), message.c_str()]
+    - script.execute: rearm_wake_word

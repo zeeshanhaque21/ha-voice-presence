@@ -1,0 +1,17 @@
+healthCheckTimeout: 180
+logLevel: info
+logToStdout: both
+captureBuffer: 0
+globalTTL: 1
+unloadTimeout: 30
+
+models:
+  e4b-full:
+    name: e4b-full
+    description: LiteRT-LM e4b-full on the Jetson GPU
+    proxy: http://127.0.0.1:19379
+    checkEndpoint: /v1/models
+    ttl: 1
+    unloadTimeout: 30
+    cmd: /mnt/data/llama-swap/start-lrt.sh
+    cmdStop: /mnt/data/llama-swap/stop-lrt.sh

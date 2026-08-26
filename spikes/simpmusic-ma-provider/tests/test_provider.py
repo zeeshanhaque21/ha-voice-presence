@@ -35,7 +35,7 @@ sys.modules["music_assistant.constants"] = constants_module
 sys.modules["music_assistant.models"] = models_module
 sys.modules["music_assistant.models.music_provider"] = music_provider_module
 
-from simpmusic import SimpMusicProvider
+from simpmusic import SimpMusicProvider, get_config_entries
 from simpmusic.bridge_client import (
     BridgeArtist,
     BridgeStream,
@@ -164,6 +164,22 @@ class SimpMusicProviderModelTests(unittest.IsolatedAsyncioTestCase):
 
         self.assertTrue(
             {
+                "cache_enabled",
+                "cache_root",
+                "download_concurrency",
+                "minimum_free_space_mb",
+                "remote_fallback",
+            }.issubset(keys)
+        )
+
+    async def test_module_exposes_music_assistant_config_contract(self) -> None:
+        entries = await get_config_entries(None)
+        keys = {getattr(entry, "key", None) for entry in entries}
+
+        self.assertTrue(
+            {
+                "bridge_url",
+                "api_token",
                 "cache_enabled",
                 "cache_root",
                 "download_concurrency",

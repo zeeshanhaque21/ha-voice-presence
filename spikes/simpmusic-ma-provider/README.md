@@ -23,8 +23,9 @@ Home Assistant voice intent
 
 ## Contents
 
-- `provider/simpmusic` is a drop-in experimental Music Assistant provider.
+- `provider/simpmusic` is a drop-in experimental Music Assistant provider with a NAS-backed read-through cache.
 - `bridge` is a JVM service module that must be built inside a SimpMusic checkout.
+- `deploy` contains a pinned container build and a hardened Compose example for running the bridge on the NAS.
 - `tests` validate the HTTP boundary without contacting YouTube.
 
 The provider supports track search, track lookup, and HTTP stream resolution.
@@ -33,7 +34,9 @@ The bridge filters search results through SimpMusic's extractor and returns only
 
 It caches those short-lived stream details until sixty seconds before expiry, so the usual search-to-play path does not resolve the same track twice.
 
-Library synchronization, playlists, recommendations, account login, and queue mutation are deliberately outside this spike.
+Library synchronization, playlists, recommendations, account login, and queue mutation are deliberately outside this implementation.
+YouTube playback is anonymous in the first release.
+Cookie authentication is rejected until the pinned SimpMusic core redacts authenticated headers from every log path.
 
 ## Build the bridge
 
@@ -51,12 +54,16 @@ project(":simpmusicBridge").projectDir = file("simpmusicBridge")
 Build and run it with:
 
 ```sh
-./gradlew :simpmusicBridge:installDist
+SIMPMUSIC_BRIDGE_DIR=/absolute/path/to/simpmusicBridge \
+  ./gradlew --init-script "$SIMPMUSIC_BRIDGE_DIR/include-bridge.init.gradle" \
+  :simpmusicBridge:test :simpmusicBridge:installDist
 SIMPMUSIC_CORE_COMMIT="$(git -C core rev-parse HEAD)" \
   ./simpmusicBridge/build/install/simpmusicBridge/bin/simpmusicBridge
 ```
 
 Set `SIMPMUSIC_BRIDGE_TOKEN` to require bearer authentication.
+Prefer `SIMPMUSIC_BRIDGE_TOKEN_FILE` to load that token from a private file or container secret.
+Do not set both token options.
 
 Set `SIMPMUSIC_BRIDGE_PORT` to change the default port from `8098`.
 
@@ -76,7 +83,14 @@ Restart Music Assistant and add the experimental `SimpMusic Bridge` music provid
 
 Use `http://<bridge-host>:8098` as the bridge URL and supply the bearer token if one was configured.
 
+Enable the provider cache and set its root to the HAOS NAS media mount, normally `/media/simpmusic-cache`.
+Leave download concurrency at one for the first deployment.
+The first request streams remotely while a background job validates and atomically publishes a local copy.
+Later requests return a Music Assistant `LOCAL_FILE` stream from the completed cache.
+
 The bridge URL must be reachable from the Music Assistant container, so `127.0.0.1` is only correct when both processes share a network namespace.
+
+See [`deploy/README.md`](deploy/README.md) for the pinned NAS container and HAOS media-mount procedure.
 
 ## Validate
 

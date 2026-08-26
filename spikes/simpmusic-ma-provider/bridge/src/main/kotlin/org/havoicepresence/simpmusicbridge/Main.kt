@@ -30,12 +30,10 @@ private val youtube = YouTube()
 private val youtubeMutex = Mutex()
 private val trackCache = ConcurrentHashMap<String, TrackResponse>()
 private val streamCache = ConcurrentHashMap<String, StreamResponse>()
-private val apiToken = System.getenv("SIMPMUSIC_BRIDGE_TOKEN")?.takeIf { it.isNotBlank() }
+private val bridgeConfig = loadBridgeConfig()
 
 fun main() {
-    val port = System.getenv("SIMPMUSIC_BRIDGE_PORT")?.toIntOrNull() ?: 8098
-    val host = System.getenv("SIMPMUSIC_BRIDGE_HOST")?.takeIf { it.isNotBlank() } ?: "127.0.0.1"
-    embeddedServer(Netty, port = port, host = host) {
+    embeddedServer(Netty, port = bridgeConfig.port, host = bridgeConfig.host) {
         install(ContentNegotiation) {
             json(Json { encodeDefaults = true })
         }
@@ -45,8 +43,7 @@ fun main() {
                     if (!call.authorized()) return@get
                     call.respond(
                         HealthResponse(
-                            simpmusicCoreCommit =
-                                System.getenv("SIMPMUSIC_CORE_COMMIT") ?: "unknown",
+                            simpmusicCoreCommit = bridgeConfig.simpmusicCoreCommit,
                         ),
                     )
                 }
@@ -133,7 +130,7 @@ fun main() {
 }
 
 private suspend fun ApplicationCall.authorized(): Boolean {
-    val expected = apiToken ?: return true
+    val expected = bridgeConfig.apiToken ?: return true
     if (request.header(HttpHeaders.Authorization) == "Bearer $expected") return true
     respond(HttpStatusCode.Unauthorized, ErrorResponse("invalid bearer token"))
     return false
@@ -196,6 +193,8 @@ private suspend fun resolveStream(id: String): Result<StreamResponse> =
 private data class HealthResponse(
     val service: String = "simpmusic-bridge",
     @SerialName("simpmusic_core_commit") val simpmusicCoreCommit: String,
+    @SerialName("youtube_auth_mode") val youtubeAuthMode: String = "anonymous",
+    @SerialName("youtube_authenticated") val youtubeAuthenticated: Boolean = false,
 )
 
 @Serializable

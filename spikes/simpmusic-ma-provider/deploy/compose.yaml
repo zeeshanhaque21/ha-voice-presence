@@ -1,0 +1,29 @@
+services:
+  simpmusic-bridge:
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile
+      args:
+        SIMPMUSIC_COMMIT: 88749c519f489f7bb6b00dfbf399aae5850c8133
+        SIMPMUSIC_CORE_COMMIT: 7fa181254ac7ba80d4aa17a5552d1024808c5097
+    restart: unless-stopped
+    environment:
+      SIMPMUSIC_BRIDGE_HOST: 0.0.0.0
+      SIMPMUSIC_BRIDGE_PORT: 8098
+      SIMPMUSIC_BRIDGE_TOKEN_FILE: /run/secrets/simpmusic_bridge_token
+      SIMPMUSIC_CORE_COMMIT: 7fa181254ac7ba80d4aa17a5552d1024808c5097
+    ports:
+      - "${SIMPMUSIC_BRIDGE_BIND_ADDRESS:-127.0.0.1}:8098:8098"
+    read_only: true
+    tmpfs:
+      - /tmp:size=64m,mode=1777
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    secrets:
+      - simpmusic_bridge_token
+
+secrets:
+  simpmusic_bridge_token:
+    file: ./secrets/simpmusic_bridge_token.txt

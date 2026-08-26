@@ -185,6 +185,16 @@ class SimpMusicProviderModelTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(details.audio_format.bit_rate, 152)
         self.assertGreater(details.expiration or 0, 0)
 
+    async def test_track_relations_can_be_refetched_for_queue_expansion(self) -> None:
+        track = await self.provider.get_track("BEO86-RwjZk")
+
+        album = await self.provider.get_album(track.album.item_id)
+        artist = await self.provider.get_artist(track.artists[0].item_id)
+
+        self.assertEqual(album.name, "Classroom Songs")
+        self.assertEqual(album.artists[0].name, "Super Simple Songs")
+        self.assertEqual(artist.name, "Super Simple Songs")
+
     async def test_async_init_reads_persisted_provider_config(self) -> None:
         self.provider.mass = types.SimpleNamespace(http_session=object())
         self.provider.config = FakeProviderConfig(

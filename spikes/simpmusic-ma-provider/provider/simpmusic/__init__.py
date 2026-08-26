@@ -22,6 +22,8 @@ from music_assistant_models.errors import (
     UnplayableMediaError,
 )
 from music_assistant_models.media_items import (
+    Album,
+    Artist,
     AudioFormat,
     ItemMapping,
     MediaItemImage,
@@ -262,6 +264,82 @@ class SimpMusicProvider(MusicProvider):
             known_tracks = self._known_tracks = {}
         known_tracks[track.id] = track
         return self._parse_track(track)
+
+    async def get_album(self, prov_album_id: str) -> Album:
+        """Build album metadata from a previously resolved track."""
+        source = next(
+            (
+                track
+                for track in getattr(self, "_known_tracks", {}).values()
+                if track.album_id == prov_album_id and track.album
+            ),
+            None,
+        )
+        if source is None or source.album is None:
+            raise MediaNotFoundError(f"Album {prov_album_id} was not found")
+        album = Album(
+            item_id=prov_album_id,
+            provider=self.instance_id,
+            name=source.album,
+            provider_mappings={
+                ProviderMapping(
+                    item_id=prov_album_id,
+                    provider_domain=self.domain,
+                    provider_instance=self.instance_id,
+                    available=True,
+                    url=f"https://music.youtube.com/browse/{prov_album_id}",
+                )
+            },
+        )
+        album.artists = UniqueList(
+            ItemMapping(
+                media_type=MediaType.ARTIST,
+                item_id=artist.id,
+                provider=self.instance_id,
+                name=artist.name,
+            )
+            for artist in source.artists
+        )
+        if source.thumbnail_url:
+            album.metadata.images = UniqueList(
+                [
+                    MediaItemImage(
+                        type=ImageType.THUMB,
+                        path=source.thumbnail_url,
+                        provider=self.instance_id,
+                        remotely_accessible=True,
+                    )
+                ]
+            )
+        return album
+
+    async def get_artist(self, prov_artist_id: str) -> Artist:
+        """Build artist metadata from a previously resolved track."""
+        source = next(
+            (
+                artist
+                for track in getattr(self, "_known_tracks", {}).values()
+                for artist in track.artists
+                if artist.id == prov_artist_id
+            ),
+            None,
+        )
+        if source is None:
+            raise MediaNotFoundError(f"Artist {prov_artist_id} was not found")
+        return Artist(
+            item_id=source.id,
+            provider=self.instance_id,
+            name=source.name,
+            provider_mappings={
+                ProviderMapping(
+                    item_id=source.id,
+                    provider_domain=self.domain,
+                    provider_instance=self.instance_id,
+                    available=True,
+                    url=f"https://music.youtube.com/channel/{source.id}",
+                )
+            },
+        )
 
     async def get_stream_details(
         self, item_id: str, media_type: MediaType

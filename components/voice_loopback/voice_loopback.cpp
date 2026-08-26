@@ -39,20 +39,21 @@ void VoiceLoopback::begin_beep_(bool record_after_beep) {
     return;
   }
 
-  ESP_LOGI(TAG, record_after_beep ? "Starting beep, four-second recording, and replay test" : "Playing listening beep");
+  ESP_LOGI(TAG, record_after_beep ? "Starting beep, four-second recording, and replay test"
+                                  : "Playing listening beep at 25%% volume");
   this->record_after_beep_ = record_after_beep;
   this->recording_full_ = false;
   this->write_offset_ = 0;
-  this->prepare_beep_();
+  this->prepare_beep_(record_after_beep ? 1.0f : 0.25f);
   this->speaker_->set_audio_stream_info(audio::AudioStreamInfo(16, 1, SAMPLE_RATE));
   this->amplifier_->turn_on();
   this->state_ = State::BEEP_WRITING;
 }
 
-void VoiceLoopback::prepare_beep_() {
+void VoiceLoopback::prepare_beep_(float volume) {
   this->audio_.resize(BEEP_SAMPLES * sizeof(int16_t));
   auto *samples = reinterpret_cast<int16_t *>(this->audio_.data());
-  constexpr float amplitude = 12000.0f;
+  const float amplitude = 12000.0f * std::clamp(volume, 0.0f, 1.0f);
   constexpr float frequency = 880.0f;
   for (uint32_t i = 0; i < BEEP_SAMPLES; i++) {
     samples[i] = static_cast<int16_t>(amplitude * sinf(2.0f * static_cast<float>(M_PI) * frequency * i / SAMPLE_RATE));

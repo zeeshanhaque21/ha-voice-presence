@@ -40,7 +40,7 @@ class VoiceLoopback : public Component {
   static constexpr size_t RECORDING_BYTES = SAMPLE_RATE * RECORDING_SECONDS * sizeof(int16_t);
   static constexpr uint32_t BEEP_SAMPLES = SAMPLE_RATE * 350 / 1000;
 
-  void prepare_beep_();
+  void prepare_beep_(float volume);
   void begin_beep_(bool record_after_beep);
   void normalize_recording_();
   void begin_recording_();

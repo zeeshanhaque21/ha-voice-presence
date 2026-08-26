@@ -20,13 +20,15 @@
 - **Planned at**: commit `b066f81`, 2026-08-26
 - **Revised for SimpMusic**: 2026-08-26
 - **Implementation**: Repository changes are in progress on `feat/complete-voice-music-playback`; HAOS, NAS, and physical-device gates remain pending
+- **OTA scope added**: The user explicitly requested OTA support on 2026-08-26 after the original plan excluded partition changes
 
 ## Repository implementation evidence
 
 The 2026-08-26 repository implementation validates and compiles with ESPHome 2026.8.0.
-The speaker-only image decreased from 1,035,003 to 923,771 bytes while compile-time DIRAM usage increased from 107,599 to 109,223 bytes.
-The production image decreased from 1,378,559 to 1,264,431 bytes while compile-time DIRAM usage increased from 114,375 to 116,023 bytes.
-The production application reports 69 percent of the `0x3F0000` app partition free.
+The OTA-enabled speaker-only image is 936,435 bytes and uses 109,335 bytes of compile-time DIRAM.
+It leaves 52 percent of each `0x1E0000` application slot free.
+The OTA-enabled production image is 1,278,023 bytes and uses 116,143 bytes of compile-time DIRAM.
+It leaves 35 percent of each `0x1E0000` application slot free.
 These are flash and static RAM build metrics, not runtime PSRAM or playback-stability evidence.
 
 The structural configuration suite passes three tests covering both audio graphs, voice ducking restoration, and amplifier ownership.
@@ -77,6 +79,7 @@ Relevant files:
 - `speaker-music-test.yaml` is the isolated MAX98357A test configuration and deliberately excludes microphones, wake word, radar, I2C, buttons, and LEDs.
 - `home-assistant/README.md` records that the device is assigned to the `Living Room` area and explains deployment of custom Assist sentences.
 - `partitions_4mb_no_ota.csv` gives the firmware one `0x3F0000` byte factory partition and no OTA slot.
+- `partitions_4mb_ota.csv` provides two `0x1E0000` application slots and becomes the production layout in this implementation.
 - `spikes/simpmusic-ma-provider/provider/simpmusic` is the experimental Music Assistant provider.
 - `spikes/simpmusic-ma-provider/bridge` is the JVM bridge that links to SimpMusic core.
 - `spikes/simpmusic-ma-provider/tests` validates the provider-to-bridge boundary without contacting YouTube.
@@ -234,6 +237,7 @@ Do not print or commit `secrets.yaml`.
 - `spikes/simpmusic-ma-provider/provider/simpmusic`
 - `spikes/simpmusic-ma-provider/tests`
 - `tests/test_voice_music_config.py`
+- `partitions_4mb_ota.csv`
 - `plans/001-simpmusic-nas-cache.drawio`
 - `plans/001-simpmusic-nas-cache.png`
 - `README.md` only if the user-facing behavior or wiring notes need a concise update
@@ -252,7 +256,6 @@ Do not print or commit `secrets.yaml`.
 - Persisting partial downloads, expiring source URLs, bearer tokens, or cookies
 - Automatic eviction of completed tracks in the first release
 - Treating the cache as a substitute for NAS snapshots or backups
-- OTA partition changes
 
 ## Git workflow
 
@@ -304,6 +307,10 @@ After flashing, both pipeline tests produce audible audio, preserve a stable API
 
 Apply the same physical-speaker, mixer, resampler, codec, sample-rate, channel-count, and buffer settings to `voice-presence-s3-4mb.yaml`.
 Do not increase the initial buffer merely because the isolated spike had more free memory.
+
+Switch both music-capable firmware configurations to `partitions_4mb_ota.csv` and enable the ESPHome OTA platform.
+The first deployment of this layout must use USB, while later updates can use OTA.
+Both compiled applications must fit independently inside the `0x1E0000` application slots.
 
 Change the voice assistant from `speaker: va_spk` to `media_player: ha_speaker` so Assist responses use the announcement pipeline.
 Do not configure both keys because ESPHome defines them as mutually exclusive.
@@ -529,6 +536,7 @@ Ensure each full sentence occupies its own Markdown line.
 
 - [x] Both ESPHome YAML files pass `esphome config` and `esphome compile` with ESPHome 2026.8.0.
 - [x] The production application fits the `0x3F0000` factory partition.
+- [x] Both firmware applications fit the `0x1E0000` OTA slots and enable the ESPHome OTA platform.
 - [x] Separate announcement and media pipelines feed distinct logical mixer inputs.
 - [x] Both pipelines use explicit measured buffer sizes rather than the 1,000,000-byte default.
 - [x] Voice Assistant outputs through `ha_speaker` and no longer toggles the amplifier directly.
@@ -568,7 +576,7 @@ Stop and report instead of improvising if any of the following occurs:
 - The isolated speaker firmware cannot play the same local file through both pipelines.
 - The full firmware compiles but reboots, disconnects, or logs allocation failures under a ten-minute stream.
 - Increasing a buffer would leave no measured PSRAM headroom for Micro Wake Word and the dual microphones.
-- The implementation would require changing the 4 MB partition layout or removing presence, environmental sensing, dual microphones, or on-device wake word.
+- The OTA slots are too small for the compiled application without removing presence, environmental sensing, dual microphones, or on-device wake word.
 - The pinned SimpMusic or core revision cannot build the bridge.
 - The Music Assistant process cannot obtain verified read-write access to a NAS-backed path beneath `/media`.
 - The HAOS mount reports capacity from the VM disk instead of the intended NAS dataset.

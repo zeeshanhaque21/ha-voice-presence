@@ -2,12 +2,12 @@
 
 from __future__ import annotations
 
+import csv
 import unittest
 from pathlib import Path
 from typing import Any
 
 import yaml
-
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -34,8 +34,12 @@ def _load_config(filename: str) -> dict[str, Any]:
         return yaml.load(source, Loader=ESPHomeLoader)
 
 
-def _component_by_id(components: list[dict[str, Any]], component_id: str) -> dict[str, Any]:
-    return next(component for component in components if component.get("id") == component_id)
+def _component_by_id(
+    components: list[dict[str, Any]], component_id: str
+) -> dict[str, Any]:
+    return next(
+        component for component in components if component.get("id") == component_id
+    )
 
 
 class MusicAudioGraphTests(unittest.TestCase):
@@ -46,9 +50,7 @@ class MusicAudioGraphTests(unittest.TestCase):
         speakers = config["speaker"]
         physical = _component_by_id(speakers, physical_id)
         mixer = _component_by_id(speakers, f"{prefix}_audio_mixer")
-        announcement = _component_by_id(
-            speakers, f"{prefix}_announcement_resampler"
-        )
+        announcement = _component_by_id(speakers, f"{prefix}_announcement_resampler")
         media = _component_by_id(speakers, f"{prefix}_media_resampler")
 
         self.assertEqual(physical["platform"], "i2s_audio")
@@ -95,11 +97,36 @@ class MusicAudioGraphTests(unittest.TestCase):
             },
         )
 
-    def test_speaker_only_graph_has_distinct_music_and_announcement_inputs(self) -> None:
+    def test_speaker_only_graph_has_distinct_music_and_announcement_inputs(
+        self,
+    ) -> None:
         self.assert_audio_graph("speaker-music-test.yaml", "test", "test_speaker")
 
     def test_production_graph_has_distinct_music_and_announcement_inputs(self) -> None:
         self.assert_audio_graph("voice-presence-s3-4mb.yaml", "va", "va_spk")
+
+    def test_both_firmwares_use_dual_slot_esphome_ota(self) -> None:
+        for filename in ("speaker-music-test.yaml", "voice-presence-s3-4mb.yaml"):
+            with self.subTest(filename=filename):
+                config = _load_config(filename)
+                self.assertEqual(
+                    config["esp32"]["partitions"], "partitions_4mb_ota.csv"
+                )
+                self.assertEqual(config["ota"], [{"platform": "esphome"}])
+
+        with (ROOT / "partitions_4mb_ota.csv").open(
+            encoding="utf-8", newline=""
+        ) as source:
+            rows = list(
+                csv.reader(line for line in source if not line.lstrip().startswith("#"))
+            )
+        partitions = {
+            row[0].strip(): [column.strip() for column in row] for row in rows
+        }
+        self.assertEqual(partitions["app0"][2], "ota_0")
+        self.assertEqual(partitions["app1"][2], "ota_1")
+        self.assertEqual(int(partitions["app0"][4], 16), 0x1E0000)
+        self.assertEqual(int(partitions["app1"][4], 16), 0x1E0000)
 
     def test_voice_assistant_ducks_music_and_does_not_own_amplifier(self) -> None:
         config = _load_config("voice-presence-s3-4mb.yaml")

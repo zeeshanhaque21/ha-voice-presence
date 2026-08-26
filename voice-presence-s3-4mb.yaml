@@ -1,8 +1,8 @@
 # ESP32-S3 4MB / 2MB quad PSRAM: HA voice satellite + LD2410C presence.
 # Target stick: native USB-Serial/JTAG, /dev/cu.usbmodem1101 (MAC e0:72:a1:e9:fe:b4).
 # Flash: esphome run voice-presence-s3-4mb.yaml --device /dev/cu.usbmodem1101
-# USB only (no OTA). If this boot-loops, PSRAM mode is wrong. If it will not
-# compile, fall back to the 16MB S3.
+# The first flash of the OTA partition table must use USB. Later updates can use OTA.
+# If this boot-loops, PSRAM mode is wrong. If it will not compile, fall back to the 16MB S3.
 
 substitutions:
   name: s3-voice-presence
@@ -43,7 +43,7 @@ esp32:
   variant: ESP32S3
   flash_size: 4MB
   cpu_frequency: 240MHz
-  partitions: partitions_4mb_no_ota.csv
+  partitions: partitions_4mb_ota.csv
   framework:
     type: esp-idf
     sdkconfig_options:
@@ -55,6 +55,9 @@ psram:
 
 logger:
   hardware_uart: USB_SERIAL_JTAG
+
+ota:
+  - platform: esphome
 
 api:
   on_client_connected:

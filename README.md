@@ -8,6 +8,10 @@
 It boots with PSRAM, Hey Jarvis, I2S, and the real `ld2410` UART parser.
 WiFi still needs real credentials in `secrets.yaml`.
 
+The production firmware now uses two 1,920 KB application slots and enables ESPHome OTA updates.
+The first installation of `partitions_4mb_ota.csv` must be flashed over USB because the currently installed factory-only layout has no OTA slot.
+After that migration, ESPHome Device Builder can install later firmware updates over Wi-Fi.
+
 ## Simulate without Amazon parts
 
 ### Presence (works today)

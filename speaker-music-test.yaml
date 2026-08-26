@@ -15,7 +15,7 @@ esp32:
   variant: ESP32S3
   flash_size: 4MB
   cpu_frequency: 160MHz
-  partitions: partitions_4mb_no_ota.csv
+  partitions: partitions_4mb_ota.csv
   framework:
     type: esp-idf
     sdkconfig_options:
@@ -28,6 +28,9 @@ psram:
 logger:
   hardware_uart: USB_SERIAL_JTAG
   level: INFO
+
+ota:
+  - platform: esphome
 
 api:
 

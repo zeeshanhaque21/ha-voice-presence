@@ -4,6 +4,9 @@ The ESP32 device is assigned to the `Living Room` area in Home Assistant.
 Music Assistant owns catalog search, queues, and playback control.
 The experimental SimpMusic provider resolves remote tracks and keeps completed copies on NAS-backed HAOS media storage.
 
+The first installation of the OTA-capable firmware must use USB to replace the device's factory-only partition table.
+Later firmware updates can use ESPHome Device Builder over Wi-Fi.
+
 ## Provision the NAS cache
 
 Create a dedicated dataset or share on the NAS for the music cache.

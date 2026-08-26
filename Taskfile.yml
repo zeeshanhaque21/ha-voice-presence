@@ -113,7 +113,7 @@ tasks:
           '
 
   simpmusic:addon:activate:
-    desc: Stop the official add-on and start the validated SimpMusic add-on
+    desc: Stop the official add-on and start the ready SimpMusic add-on
     preconditions:
       - sh: >-
           ssh {{.HAOS_SSH}}
@@ -128,6 +128,17 @@ tasks:
               ha apps start {{.OFFICIAL_ADDON}}
               exit 1
             fi
+            attempt_count=0
+            while [ "$attempt_count" -lt 60 ]; do
+              if curl -fsS http://127.0.0.1:8095/info | grep -q '"'"'"status"'"'"': "'"'"running"'"'"'; then
+                exit 0
+              fi
+              attempt_count=$((attempt_count + 1))
+              sleep 2
+            done
+            ha apps stop {{.CUSTOM_ADDON}}
+            ha apps start {{.OFFICIAL_ADDON}}
+            exit 1
           '
 
   simpmusic:addon:rollback:
@@ -140,6 +151,15 @@ tasks:
               ha apps stop {{.CUSTOM_ADDON}}
             fi
             ha apps start {{.OFFICIAL_ADDON}}
+            attempt_count=0
+            while [ "$attempt_count" -lt 60 ]; do
+              if curl -fsS http://127.0.0.1:8095/info | grep -q '"'"'"status"'"'"': "'"'"running"'"'"'; then
+                exit 0
+              fi
+              attempt_count=$((attempt_count + 1))
+              sleep 2
+            done
+            exit 1
           '
 
   simpmusic:deploy:
@@ -150,9 +170,13 @@ tasks:
       - task: simpmusic:addon:deploy
 
   simpmusic:status:
-    desc: Show the bridge, add-on, and NAS mount deployment state
+    desc: Show the bridge, add-on, NAS mount, and cached track state
     cmds:
       - ssh {{.NAS_SSH}} 'cd {{.NAS_DEPLOY_ROOT}}/deploy && docker compose ps'
       - ssh {{.HAOS_SSH}} 'ha mounts info'
       - ssh {{.HAOS_SSH}} 'ha apps info {{.CUSTOM_ADDON}}'
       - ssh {{.HAOS_SSH}} 'ha apps info {{.OFFICIAL_ADDON}}'
+      - >-
+          ssh {{.NAS_SSH}}
+          'find /tank/simpmusic-cache -maxdepth 6 -type f
+          -printf "%P\t%s bytes\n" | sort'

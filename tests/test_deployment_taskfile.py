@@ -73,7 +73,23 @@ class DeploymentTaskfileTests(unittest.TestCase):
 
         self.assertIn("ha apps stop {{.OFFICIAL_ADDON}}", rendered)
         self.assertIn("ha apps start {{.OFFICIAL_ADDON}}", rendered)
+        self.assertIn("http://127.0.0.1:8095/info", rendered)
+        self.assertIn("attempt_count", rendered)
         self.assertIn("exit 1", rendered)
+
+    def test_rollback_waits_for_official_server_readiness(self) -> None:
+        rendered = repr(self.tasks["simpmusic:addon:rollback"])
+
+        self.assertIn("ha apps stop {{.CUSTOM_ADDON}}", rendered)
+        self.assertIn("ha apps start {{.OFFICIAL_ADDON}}", rendered)
+        self.assertIn("http://127.0.0.1:8095/info", rendered)
+        self.assertIn("attempt_count", rendered)
+
+    def test_status_includes_nested_cached_track_files(self) -> None:
+        rendered = repr(self.tasks["simpmusic:status"])
+
+        self.assertIn("/tank/simpmusic-cache", rendered)
+        self.assertIn("-maxdepth 6", rendered)
 
 
 if __name__ == "__main__":

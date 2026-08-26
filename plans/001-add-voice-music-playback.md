@@ -25,9 +25,10 @@
 ## Repository implementation evidence
 
 The 2026-08-26 repository implementation validates and compiles with ESPHome 2026.8.0.
-The speaker-only image decreased from 1,035,003 to 923,771 bytes while compile-time DIRAM usage increased from 107,599 to 109,223 bytes.
-The production image decreased from 1,378,559 to 1,264,431 bytes while compile-time DIRAM usage increased from 114,375 to 116,023 bytes.
-The production application reports 69 percent of the `0x3F0000` app partition free.
+The OTA-enabled speaker-only image is 936,435 bytes and uses 109,335 bytes of compile-time DIRAM.
+It leaves 52 percent of each `0x1E0000` application slot free.
+The OTA-enabled production image is 1,278,023 bytes and uses 116,143 bytes of compile-time DIRAM.
+It leaves 35 percent of each `0x1E0000` application slot free.
 These are flash and static RAM build metrics, not runtime PSRAM or playback-stability evidence.
 
 The structural configuration suite passes three tests covering both audio graphs, voice ducking restoration, and amplifier ownership.
@@ -535,7 +536,7 @@ Ensure each full sentence occupies its own Markdown line.
 
 - [x] Both ESPHome YAML files pass `esphome config` and `esphome compile` with ESPHome 2026.8.0.
 - [x] The production application fits the `0x3F0000` factory partition.
-- [ ] Both firmware applications fit the `0x1E0000` OTA slots and enable the ESPHome OTA platform.
+- [x] Both firmware applications fit the `0x1E0000` OTA slots and enable the ESPHome OTA platform.
 - [x] Separate announcement and media pipelines feed distinct logical mixer inputs.
 - [x] Both pipelines use explicit measured buffer sizes rather than the 1,000,000-byte default.
 - [x] Voice Assistant outputs through `ha_speaker` and no longer toggles the amplifier directly.

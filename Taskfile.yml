@@ -68,6 +68,9 @@ tasks:
             set -eu
             token=$(sudo cat {{.NAS_DEPLOY_ROOT}}/deploy/secrets/simpmusic_bridge_token.txt)
             curl --silent --show-error --fail \
+              --retry 15 \
+              --retry-connrefused \
+              --retry-delay 1 \
               --header "Authorization: Bearer $token" \
               http://127.0.0.1:8098/v1/health
           '

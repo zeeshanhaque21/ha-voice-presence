@@ -57,6 +57,12 @@ class DeploymentTaskfileTests(unittest.TestCase):
         self.assertIn("chmod 0400", rendered)
         self.assertIn("SIMPMUSIC_BRIDGE_BIND_ADDRESS", rendered)
 
+    def test_bridge_verification_waits_for_service_readiness(self) -> None:
+        rendered = repr(self.tasks["simpmusic:bridge:verify"])
+
+        self.assertIn("--retry-connrefused", rendered)
+        self.assertIn("--retry 15", rendered)
+
     def test_activation_rolls_back_when_custom_start_fails(self) -> None:
         rendered = repr(self.tasks["simpmusic:addon:activate"])
 

@@ -7,6 +7,8 @@ url: https://github.com/zeeshanhaque21/ha-voice-presence
 arch:
   - amd64
   - aarch64
+startup: application
+boot: manual
 homeassistant_api: true
 discovery:
   - music_assistant
@@ -39,4 +41,3 @@ schema:
 privileged:
   - SYS_ADMIN
   - DAC_READ_SEARCH
-

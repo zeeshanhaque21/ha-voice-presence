@@ -28,6 +28,8 @@ class HAOSAddonTests(unittest.TestCase):
         self.assertEqual(config["slug"], "simpmusic_music_assistant")
         self.assertEqual(config["version"], "2.9.13.1")
         self.assertEqual(config["arch"], ["amd64", "aarch64"])
+        self.assertEqual(config["startup"], "application")
+        self.assertEqual(config["boot"], "manual")
         self.assertTrue(config["homeassistant_api"])
         self.assertTrue(config["host_network"])
         self.assertTrue(config["ingress"])

@@ -111,6 +111,9 @@ media_player:
       format: NONE
       sample_rate: 16000
       num_channels: 1
+    on_state:
+      - lambda: |-
+          id(voice_test).set_volume_multiplier(id(test_media_player).volume);
     on_play:
       - switch.turn_on: amp_enable
     on_announcement:
@@ -203,7 +206,7 @@ voice_assistant:
   microphone:
     - microphone: test_mics
       channels: 1
-  media_player: test_media_player
+  speaker: test_speaker
   micro_wake_word: wake_word_engine
   noise_suppression_level: 2
   auto_gain: 31dBFS
@@ -225,6 +228,16 @@ voice_assistant:
     - logger.log:
         level: INFO
         format: "TTS playback starting"
+  on_tts_stream_start:
+    - logger.log:
+        level: INFO
+        format: "TTS audio stream started"
+  on_tts_stream_end:
+    - switch.turn_off: amp_enable
+    - logger.log:
+        level: INFO
+        format: "TTS audio stream finished"
+    - script.execute: rearm_wake_word
   on_end:
     - logger.log:
         level: INFO

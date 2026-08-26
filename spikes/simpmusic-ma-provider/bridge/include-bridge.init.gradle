@@ -1,0 +1,8 @@
+settingsEvaluated { settings ->
+    def bridgeDir = System.getenv("SIMPMUSIC_BRIDGE_DIR")
+    if (bridgeDir == null || bridgeDir.trim().isEmpty()) {
+        throw new GradleException("SIMPMUSIC_BRIDGE_DIR must point to the bridge module")
+    }
+    settings.include(":simpmusicBridge")
+    settings.project(":simpmusicBridge").projectDir = new File(bridgeDir)
+}

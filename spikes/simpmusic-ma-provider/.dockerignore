@@ -1,0 +1,7 @@
+*
+!bridge/
+!bridge/**
+!deploy/
+!deploy/Dockerfile
+bridge/.gradle/
+bridge/build/

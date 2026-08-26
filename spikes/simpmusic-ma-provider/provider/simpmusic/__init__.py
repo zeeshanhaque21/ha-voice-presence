@@ -156,8 +156,8 @@ class SimpMusicProvider(MusicProvider):
 
     async def handle_async_init(self) -> None:
         """Create the bridge client and fail early on a bad endpoint or token."""
-        bridge_url = str(self.get_setup_value(CONF_BRIDGE_URL) or DEFAULT_BRIDGE_URL)
-        api_token_value = self.get_setup_value(CONF_API_TOKEN)
+        bridge_url = str(self.config.get_value(CONF_BRIDGE_URL) or DEFAULT_BRIDGE_URL)
+        api_token_value = self.config.get_value(CONF_API_TOKEN)
         api_token = str(api_token_value) if api_token_value else None
         self._client = SimpMusicBridgeClient(
             self.mass.http_session,
@@ -178,26 +178,26 @@ class SimpMusicProvider(MusicProvider):
         )
         self._known_tracks: dict[str, BridgeTrack] = {}
         self._cache_enabled = _as_bool(
-            self.get_setup_value(CONF_CACHE_ENABLED), DEFAULT_CACHE_ENABLED
+            self.config.get_value(CONF_CACHE_ENABLED), DEFAULT_CACHE_ENABLED
         )
         self._remote_fallback = _as_bool(
-            self.get_setup_value(CONF_REMOTE_FALLBACK), DEFAULT_REMOTE_FALLBACK
+            self.config.get_value(CONF_REMOTE_FALLBACK), DEFAULT_REMOTE_FALLBACK
         )
         if not self._cache_enabled:
             self._cache = None
             return
         cache_root_value = str(
-            self.get_setup_value(CONF_CACHE_ROOT) or DEFAULT_CACHE_ROOT
+            self.config.get_value(CONF_CACHE_ROOT) or DEFAULT_CACHE_ROOT
         )
         try:
             cache_root = validate_cache_root(cache_root_value)
             concurrency = int(
-                self.get_setup_value(CONF_DOWNLOAD_CONCURRENCY)
+                self.config.get_value(CONF_DOWNLOAD_CONCURRENCY)
                 or DEFAULT_DOWNLOAD_CONCURRENCY
             )
             minimum_free_mb = int(
-                self.get_setup_value(CONF_MINIMUM_FREE_SPACE_MB)
-                if self.get_setup_value(CONF_MINIMUM_FREE_SPACE_MB) is not None
+                self.config.get_value(CONF_MINIMUM_FREE_SPACE_MB)
+                if self.config.get_value(CONF_MINIMUM_FREE_SPACE_MB) is not None
                 else DEFAULT_MINIMUM_FREE_SPACE_MB
             )
             self._cache = CacheManager(

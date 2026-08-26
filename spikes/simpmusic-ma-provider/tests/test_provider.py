@@ -10,6 +10,7 @@ import tempfile
 import types
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 from music_assistant_models.enums import ContentType, MediaType, StreamType
 
@@ -80,6 +81,32 @@ class FakeBridgeClient:
         if self.fail_search:
             raise SimpMusicBridgeError("bridge offline")
         return [self.track][:limit]
+
+
+class FakeInitBridgeClient:
+    """Capture provider initialization without making a network request."""
+
+    def __init__(
+        self, _session: object, *, base_url: str, api_token: str | None
+    ) -> None:
+        self.base_url = base_url
+        self.api_token = api_token
+
+    async def health(self) -> dict[str, str]:
+        return {
+            "service": "simpmusic-bridge",
+            "simpmusic_core_commit": "test-revision",
+        }
+
+
+class FakeProviderConfig:
+    """Match Music Assistant's ProviderConfig.get_value contract."""
+
+    def __init__(self, values: dict[str, object]) -> None:
+        self.values = values
+
+    def get_value(self, key: str, default: object = None) -> object:
+        return self.values.get(key, default)
 
 
 class FakeMass:
@@ -158,6 +185,25 @@ class SimpMusicProviderModelTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(details.audio_format.bit_rate, 152)
         self.assertGreater(details.expiration or 0, 0)
 
+    async def test_async_init_reads_persisted_provider_config(self) -> None:
+        self.provider.mass = types.SimpleNamespace(http_session=object())
+        self.provider.config = FakeProviderConfig(
+            {
+                "bridge_url": "http://bridge.example:8098",
+                "api_token": "test-token",
+                "cache_enabled": False,
+                "remote_fallback": True,
+            }
+        )
+
+        with patch("simpmusic.SimpMusicBridgeClient", FakeInitBridgeClient):
+            await self.provider.handle_async_init()
+
+        self.assertEqual(self.provider._client.base_url, "http://bridge.example:8098")
+        self.assertEqual(self.provider._client.api_token, "test-token")
+        self.assertFalse(self.provider._cache_enabled)
+        self.assertTrue(self.provider._remote_fallback)
+
     async def test_cache_provider_settings_are_exposed(self) -> None:
         entries = await self.provider.get_config_entries()
         keys = {getattr(entry, "key", None) for entry in entries}
@@ -188,6 +234,10 @@ class SimpMusicProviderModelTests(unittest.IsolatedAsyncioTestCase):
             }.issubset(keys)
         )
         self.assertTrue(all(getattr(entry, "label", None) for entry in entries[1:]))
+        cache_root = next(
+            entry for entry in entries if getattr(entry, "key", None) == "cache_root"
+        )
+        self.assertEqual(cache_root.default_value, "/media/simpmusic_cache")
 
 
 class SimpMusicProviderCacheTests(unittest.IsolatedAsyncioTestCase):

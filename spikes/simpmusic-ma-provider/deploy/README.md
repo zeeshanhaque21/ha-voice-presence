@@ -30,18 +30,18 @@ The build fails if the core submodule does not resolve to the pinned commit.
 
 In Home Assistant, open **Settings > System > Storage > Add network storage**.
 
-Add the NAS dataset over NFS or CIFS with usage **Media** and the name `simpmusic-cache`.
-HAOS exposes that storage to Home Assistant applications at `/media/simpmusic-cache`.
+Add the NAS dataset over NFS or CIFS with usage **Media** and the name `simpmusic_cache`.
+HAOS exposes that storage to Home Assistant applications at `/media/simpmusic_cache`.
 
 Verify the mount reports the NAS dataset capacity from inside the Music Assistant environment before enabling downloads.
-Do not continue if `/media/simpmusic-cache` resolves to the HAOS VM system disk.
+Do not continue if `/media/simpmusic_cache` resolves to the HAOS VM system disk.
 
 Configure the Music Assistant provider with:
 
 - Bridge URL: `http://<nas-address>:8098`
 - Bridge bearer token: the contents of `simpmusic_bridge_token.txt`
 - Cache enabled: true
-- Cache root: `/media/simpmusic-cache`
+- Cache root: `/media/simpmusic_cache`
 - Download concurrency: 1
 - Remote fallback: true
 

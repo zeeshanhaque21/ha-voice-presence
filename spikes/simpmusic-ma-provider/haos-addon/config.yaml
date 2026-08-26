@@ -1,0 +1,42 @@
+name: Music Assistant with SimpMusic
+version: 2.9.13.1
+slug: simpmusic_music_assistant
+description:
+  Music Assistant 2.9.13 with the experimental SimpMusic bridge provider.
+url: https://github.com/zeeshanhaque21/ha-voice-presence
+arch:
+  - amd64
+  - aarch64
+homeassistant_api: true
+discovery:
+  - music_assistant
+auth_api: true
+host_network: true
+ingress: true
+ingress_port: 8094
+audio: true
+panel_icon: mdi:music-assistant
+panel_title: Music Assistant with SimpMusic
+panel_admin: false
+uart: false
+apparmor: true
+map:
+  - media:rw
+  - ssl:ro
+init: false
+backup_exclude:
+  - cache.db
+  - collage_images/*
+  - .cache/*
+stage: experimental
+tmpfs: true
+options:
+  log_level: info
+  safe_mode: false
+schema:
+  log_level: list(debug|info|warning|error)
+  safe_mode: bool
+privileged:
+  - SYS_ADMIN
+  - DAC_READ_SEARCH
+

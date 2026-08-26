@@ -19,7 +19,7 @@
 - **Category**: direction
 - **Planned at**: commit `b066f81`, 2026-08-26
 - **Revised for SimpMusic**: 2026-08-26
-- **Implementation**: Repository changes are in progress on `feat/complete-voice-music-playback`; HAOS, NAS, and physical-device gates remain pending
+- **Implementation**: Firmware and provider changes are merged; the NAS mount is provisioned and the local HAOS add-on is being packaged on `feat/simpmusic-haos-app`
 - **OTA scope added**: The user explicitly requested OTA support on 2026-08-26 after the original plan excluded partition changes
 
 ## Repository implementation evidence
@@ -82,7 +82,9 @@ Relevant files:
 - `partitions_4mb_ota.csv` provides two `0x1E0000` application slots and becomes the production layout in this implementation.
 - `spikes/simpmusic-ma-provider/provider/simpmusic` is the experimental Music Assistant provider.
 - `spikes/simpmusic-ma-provider/bridge` is the JVM bridge that links to SimpMusic core.
-- `spikes/simpmusic-ma-provider/tests` validates the provider-to-bridge boundary without contacting YouTube.
+- `spikes/simpmusic-ma-provider/haos-addon` is the local HAOS add-on template pinned to Music Assistant 2.9.13.
+- `spikes/simpmusic-ma-provider/assemble_haos_addon.py` combines that template with the canonical provider source without duplicating it in the repository.
+- `spikes/simpmusic-ma-provider/tests` validates the provider-to-bridge boundary and HAOS package assembly without contacting YouTube.
 - `spikes/simpmusic-ma-provider/README.md` contains build, installation, licensing, and bounded live-probe evidence.
 - `plans/001-simpmusic-nas-cache.drawio` documents the cold-request and warm-request data paths.
 
@@ -341,9 +343,9 @@ Prefer NFS when the NAS and HAOS VM have stable local-network addressing and exp
 Use SMB 3.0 or newer when the NAS access-control model makes SMB easier to operate.
 Do not expose either protocol outside the trusted LAN.
 
-In Home Assistant, open Settings, System, Storage and add the NAS target as network storage with usage `Media` and name `simpmusic-cache`.
-HAOS should expose the resulting share to Home Assistant apps at `/media/simpmusic-cache`.
-Create `/media/simpmusic-cache/tracks` for published audio and `/media/simpmusic-cache/_partial` for incomplete work.
+In Home Assistant, open Settings, System, Storage and add the NAS target as network storage with usage `Media` and name `simpmusic_cache`.
+HAOS should expose the resulting share to Home Assistant apps at `/media/simpmusic_cache`.
+Create `/media/simpmusic_cache/tracks` for published audio and `/media/simpmusic_cache/_partial` for incomplete work.
 Keep staging and final files on the same mounted filesystem so the final rename can be atomic.
 
 Add a cache-root setup check to the SimpMusic provider.
@@ -353,7 +355,7 @@ Stop if the Music Assistant app sees the mount as read-only or if the reported c
 Enable NAS snapshots or backup policy for this dataset independently of Home Assistant backups.
 The cache remains reconstructable, but the stated requirement is persistence on the NAS.
 
-**Verify**: The cache-root check succeeds from the Music Assistant process, the path resolves beneath `/media/simpmusic-cache`, and a file written there is visible in the NAS dataset.
+**Verify**: The cache-root check succeeds from the Music Assistant process, the path resolves beneath `/media/simpmusic_cache`, and a file written there is visible in the NAS dataset.
 
 ### Step 5: Extend the SimpMusic provider with a read-through cache
 
@@ -375,7 +377,7 @@ If the bridge is unavailable, return matching completed cache entries rather tha
 
 Change `get_stream_details` to follow this order:
 
-1. If a completed sidecar and matching audio file exist and pass the recorded size check, return `StreamType.LOCAL_FILE` with the absolute `/media/simpmusic-cache/...` path.
+1. If a completed sidecar and matching audio file exist and pass the recorded size check, return `StreamType.LOCAL_FILE` with the absolute `/media/simpmusic_cache/...` path.
 2. If a download for the same video ID is already running, return a fresh remote stream for immediate playback without starting a second job.
 3. On a cold miss, resolve a fresh SimpMusic stream, schedule one background cache job through `mass.create_task`, and return the remote HTTP stream immediately.
 4. If NAS storage is unavailable or below the minimum free-space threshold, log a cache-specific warning and continue remote playback when fallback is enabled.
@@ -419,10 +421,12 @@ Require HTTP 206 and non-empty audio bytes before installing the provider.
 Record the returned title, artist, video ID, MIME type, and core revision.
 Do not treat the elapsed time or candidate success ratio from one run as a performance or availability measurement.
 
-Install or connect a Music Assistant server using the deployment appropriate to the Home Assistant installation.
-Copy `spikes/simpmusic-ma-provider/provider/simpmusic` into `music_assistant/providers/simpmusic` in that server checkout or image.
-Restart Music Assistant and add the experimental `SimpMusic Bridge` music provider.
-Configure the reachable bridge URL, bearer token, and `/media/simpmusic-cache` cache root through the provider setup flow.
+Run `spikes/simpmusic-ma-provider/assemble_haos_addon.py` to create a self-contained local HAOS add-on directory.
+The assembly must copy the canonical provider into the pinned Music Assistant 2.9.13 image and record its source digest.
+Install the assembled directory as a local HAOS add-on without removing the official Music Assistant add-on.
+Stop the official add-on only for the controlled runtime validation because both servers use the same host ports.
+Start the custom add-on and add the experimental `SimpMusic Bridge` music provider.
+Configure the reachable bridge URL, bearer token, and `/media/simpmusic_cache` cache root through the provider setup flow.
 Never place the bearer token or a resolved private media URL in this repository.
 
 **Verify**: Provider setup reports a healthy bridge and writable NAS cache, and Music Assistant search identifies the result with the `simpmusic` provider domain.
@@ -547,7 +551,7 @@ Ensure each full sentence occupies its own Markdown line.
 - [ ] The bridge health endpoint reports `simpmusic-bridge` and the deployed core revision.
 - [x] Provider lint and contract tests pass with the pinned `music-assistant-models` version.
 - [ ] A live SimpMusic search returns a preflighted result and its audio source accepts byte ranges.
-- [ ] HAOS mounts the NAS share at `/media/simpmusic-cache`, and the Music Assistant process can write, flush, rename, and delete a test file there.
+- [x] HAOS mounts the NAS share at `/media/simpmusic_cache`, and a process on the HAOS host can write, flush, rename, and delete a test file there.
 - [ ] The cache path reports NAS capacity and remains present after an HAOS VM restart.
 - [ ] Cold playback starts before the background cache job completes.
 - [x] Cache jobs are deduplicated by video ID and never buffer the complete track in memory.

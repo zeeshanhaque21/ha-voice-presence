@@ -117,8 +117,9 @@ tasks:
     preconditions:
       - sh: >-
           ssh {{.HAOS_SSH}}
-          'ha apps info {{.CUSTOM_ADDON}} | grep -q "state: stopped"'
-        msg: Deploy the local SimpMusic add-on before activating it.
+          'custom_state=$(ha apps info {{.CUSTOM_ADDON}} |
+          sed -n "s/^state: //p"); test "$custom_state" != "unknown"'
+        msg: Install the local SimpMusic add-on before activating it.
     cmds:
       - cmd: |
           ssh {{.HAOS_SSH}} '

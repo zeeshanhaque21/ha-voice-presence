@@ -69,8 +69,11 @@ class DeploymentTaskfileTests(unittest.TestCase):
         self.assertNotIn("http://127.0.0.1:8098/v1/health", rendered)
 
     def test_activation_rolls_back_when_custom_start_fails(self) -> None:
-        rendered = repr(self.tasks["simpmusic:addon:activate"])
+        task = self.tasks["simpmusic:addon:activate"]
+        rendered = repr(task)
 
+        self.assertIn('test "$custom_state" != "unknown"', rendered)
+        self.assertNotIn("state: stopped", repr(task["preconditions"]))
         self.assertIn("ha apps stop {{.OFFICIAL_ADDON}}", rendered)
         self.assertIn("ha apps start {{.OFFICIAL_ADDON}}", rendered)
         self.assertIn("http://127.0.0.1:8095/info", rendered)

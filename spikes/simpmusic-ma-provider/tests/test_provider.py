@@ -187,6 +187,7 @@ class SimpMusicProviderModelTests(unittest.IsolatedAsyncioTestCase):
                 "remote_fallback",
             }.issubset(keys)
         )
+        self.assertTrue(all(getattr(entry, "label", None) for entry in entries[1:]))
 
 
 class SimpMusicProviderCacheTests(unittest.IsolatedAsyncioTestCase):

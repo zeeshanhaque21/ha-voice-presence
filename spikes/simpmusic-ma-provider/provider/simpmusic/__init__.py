@@ -97,39 +97,46 @@ def _provider_config_entries() -> tuple[ConfigEntry, ...]:
         ConfigEntry(
             key=CONF_BRIDGE_URL,
             type=ConfigEntryType.STRING,
+            label="SimpMusic bridge URL",
             required=True,
             default_value=DEFAULT_BRIDGE_URL,
         ),
         ConfigEntry(
             key=CONF_API_TOKEN,
             type=ConfigEntryType.SECURE_STRING,
+            label="Bridge bearer token",
             required=False,
         ),
         ConfigEntry(
             key=CONF_CACHE_ENABLED,
             type=ConfigEntryType.BOOLEAN,
+            label="Enable NAS cache",
             default_value=DEFAULT_CACHE_ENABLED,
         ),
         ConfigEntry(
             key=CONF_CACHE_ROOT,
             type=ConfigEntryType.STRING,
+            label="Cache root",
             default_value=DEFAULT_CACHE_ROOT,
         ),
         ConfigEntry(
             key=CONF_DOWNLOAD_CONCURRENCY,
             type=ConfigEntryType.INTEGER,
+            label="Download concurrency",
             default_value=DEFAULT_DOWNLOAD_CONCURRENCY,
             range=(1, 8),
         ),
         ConfigEntry(
             key=CONF_MINIMUM_FREE_SPACE_MB,
             type=ConfigEntryType.INTEGER,
+            label="Minimum free space in MiB",
             default_value=DEFAULT_MINIMUM_FREE_SPACE_MB,
             range=(0, 1_048_576),
         ),
         ConfigEntry(
             key=CONF_REMOTE_FALLBACK,
             type=ConfigEntryType.BOOLEAN,
+            label="Use remote playback when caching fails",
             default_value=DEFAULT_REMOTE_FALLBACK,
         ),
     )

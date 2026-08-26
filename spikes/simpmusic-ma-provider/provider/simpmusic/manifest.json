@@ -1,0 +1,12 @@
+{
+  "type": "music",
+  "domain": "simpmusic",
+  "stage": "experimental",
+  "name": "SimpMusic Bridge",
+  "description": "Search and stream songs through a local bridge backed by SimpMusic core.",
+  "codeowners": ["@zeeshanhaque21"],
+  "credits": ["[SimpMusic](https://github.com/maxrave-dev/SimpMusic)"],
+  "requirements": [],
+  "documentation": "https://github.com/maxrave-dev/SimpMusic",
+  "multi_instance": true
+}

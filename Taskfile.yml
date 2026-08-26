@@ -102,7 +102,7 @@ tasks:
           ssh {{.HAOS_SSH}} '
             set -eu
             ha store reload
-            state=$(ha apps info {{.CUSTOM_ADDON}} | awk '/^state:/ {print $2}')
+            state=$(ha apps info {{.CUSTOM_ADDON}} | sed -n "s/^state: //p")
             if [ "$state" = "unknown" ]; then
               ha apps install {{.CUSTOM_ADDON}}
             else

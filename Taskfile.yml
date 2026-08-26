@@ -102,10 +102,11 @@ tasks:
           ssh {{.HAOS_SSH}} '
             set -eu
             ha store reload
-            if ha apps info {{.CUSTOM_ADDON}} 2>/dev/null | grep -q "installed: true"; then
-              ha apps rebuild {{.CUSTOM_ADDON}}
-            else
+            state=$(ha apps info {{.CUSTOM_ADDON}} | awk '/^state:/ {print $2}')
+            if [ "$state" = "unknown" ]; then
               ha apps install {{.CUSTOM_ADDON}}
+            else
+              ha apps rebuild {{.CUSTOM_ADDON}}
             fi
             ha apps info {{.CUSTOM_ADDON}} | grep -q "boot: manual"
             ha apps info {{.CUSTOM_ADDON}} | grep -q "state: stopped"
@@ -116,7 +117,7 @@ tasks:
     preconditions:
       - sh: >-
           ssh {{.HAOS_SSH}}
-          'ha apps info {{.CUSTOM_ADDON}} | grep -q "installed: true"'
+          'ha apps info {{.CUSTOM_ADDON}} | grep -q "state: stopped"'
         msg: Deploy the local SimpMusic add-on before activating it.
     cmds:
       - cmd: |

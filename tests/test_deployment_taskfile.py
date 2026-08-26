@@ -48,6 +48,8 @@ class DeploymentTaskfileTests(unittest.TestCase):
 
         self.assertIn("/media/simpmusic_cache", rendered)
         self.assertIn("{{.PYTHON}}", rendered)
+        self.assertIn("state=$(ha apps info {{.CUSTOM_ADDON}}", rendered)
+        self.assertIn('[ "$state" = "unknown" ]', rendered)
         self.assertIn("boot: manual", rendered)
         self.assertIn("state: stopped", rendered)
 

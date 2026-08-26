@@ -72,7 +72,7 @@ tasks:
               --retry-connrefused \
               --retry-delay 1 \
               --header "Authorization: Bearer $token" \
-              http://127.0.0.1:8098/v1/health
+              http://{{.NAS_ADDRESS}}:8098/v1/health
           '
           status=$(ssh {{.HAOS_SSH}} \
             "curl -sS -o /dev/null -w '%{http_code}' http://{{.NAS_ADDRESS}}:8098/v1/health")

@@ -62,6 +62,8 @@ class DeploymentTaskfileTests(unittest.TestCase):
 
         self.assertIn("--retry-connrefused", rendered)
         self.assertIn("--retry 15", rendered)
+        self.assertIn("http://{{.NAS_ADDRESS}}:8098/v1/health", rendered)
+        self.assertNotIn("http://127.0.0.1:8098/v1/health", rendered)
 
     def test_activation_rolls_back_when_custom_start_fails(self) -> None:
         rendered = repr(self.tasks["simpmusic:addon:activate"])

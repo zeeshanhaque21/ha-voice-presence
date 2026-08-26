@@ -14,3 +14,4 @@
   (5) Kindle ED060SC7 6in 800x600 $15.90 delivered, ebay 256360050989: bare panel, needs EPDiy v7 board (+$40-60); canonical EPDiy panel, fast refresh/grayscale hacking only, not cheap dashboard route. EPDiy self-fab at JLCPCB not worth it (PCBWay report: $201 for min qty 5 assembled = ~$40/board).
   TOOLING NOTE: ebay/aliexpress block cloakbrowser+chrome-devtools-axi; use ego-browser (reuses logged-in session) - 'ego-browser nodejs' heredoc, useOrCreateTaskSpace + openOrReuseTab + js().
 ## Done
+- [x] volume-intent - Fix ESP32 speaker volume intent matching (repo: ha-voice-presence) (kind: bug) (done 2026-08-26)

@@ -1,0 +1,9 @@
+language: en
+intents:
+  HassSetVolume:
+    data:
+      - sentences:
+          - "(set|change) [the] volume [to] {0..100:volume_level} [percent]"
+          - "turn [the] volume (up|down) to {0..100:volume_level} [percent]"
+        slots:
+          area: living_room

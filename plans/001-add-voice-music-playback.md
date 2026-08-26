@@ -19,7 +19,7 @@
 - **Category**: direction
 - **Planned at**: commit `b066f81`, 2026-08-26
 - **Revised for SimpMusic**: 2026-08-26
-- **Implementation**: In progress on `feat/simpmusic-persistent-provider`
+- **Implementation**: Repository changes are in progress on `feat/complete-voice-music-playback`; HAOS, NAS, and physical-device gates remain pending
 
 ## Outcome and decision
 

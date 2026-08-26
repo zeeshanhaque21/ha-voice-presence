@@ -101,6 +101,47 @@ class CacheManagerTests(unittest.IsolatedAsyncioTestCase):
         await manager.start()
         return manager
 
+    async def test_start_probes_atomic_write_and_reports_capacity(self) -> None:
+        real_replace = os.replace
+        replacements: list[tuple[Path, Path]] = []
+
+        def record_replace(source: Path, destination: Path) -> None:
+            replacements.append((source, destination))
+            real_replace(source, destination)
+
+        manager = CacheManager(
+            self.root,
+            downloader=successful_download,
+            process_runner=FakeMediaTools(),
+            disk_usage=lambda _path: types.SimpleNamespace(
+                total=20 * 1024 * 1024,
+                free=12 * 1024 * 1024,
+            ),
+        )
+        with patch("simpmusic.cache.os.replace", side_effect=record_replace):
+            capacity = await manager.start()
+
+        self.assertEqual(capacity, (20 * 1024 * 1024, 12 * 1024 * 1024))
+        self.assertEqual(len(replacements), 1)
+        self.assertEqual(replacements[0][0].parent, self.root)
+        self.assertEqual(replacements[0][1].parent, self.root)
+        self.assertFalse(any(self.root.glob(".simpmusic-write-probe-*")))
+
+    async def test_failed_startup_write_probe_is_cache_unavailable(self) -> None:
+        manager = CacheManager(
+            self.root,
+            downloader=successful_download,
+            process_runner=FakeMediaTools(),
+        )
+
+        with (
+            patch("simpmusic.cache.os.replace", side_effect=OSError("rename denied")),
+            self.assertRaisesRegex(CacheUnavailableError, "write probe failed"),
+        ):
+            await manager.start()
+
+        self.assertFalse(any(self.root.glob(".simpmusic-write-probe-*")))
+
     async def test_atomic_publication_writes_audio_then_sidecar_commit_marker(
         self,
     ) -> None:

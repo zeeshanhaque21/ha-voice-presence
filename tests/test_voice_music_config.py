@@ -128,6 +128,17 @@ class MusicAudioGraphTests(unittest.TestCase):
         self.assertEqual(int(partitions["app0"][4], 16), 0x1E0000)
         self.assertEqual(int(partitions["app1"][4], 16), 0x1E0000)
 
+    def test_device_firmwares_scan_wifi_without_pinning_a_roaming_bssid(self) -> None:
+        for filename in (
+            "speaker-music-test.yaml",
+            "voice-audio-test.yaml",
+            "voice-presence-s3-4mb.yaml",
+        ):
+            with self.subTest(filename=filename):
+                wifi = _load_config(filename)["wifi"]
+                self.assertFalse(wifi["fast_connect"])
+                self.assertNotIn("bssid", wifi["networks"][0])
+
     def test_voice_assistant_ducks_music_and_does_not_own_amplifier(self) -> None:
         config = _load_config("voice-presence-s3-4mb.yaml")
         voice = config["voice_assistant"]

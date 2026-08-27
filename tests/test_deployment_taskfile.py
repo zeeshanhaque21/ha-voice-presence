@@ -21,6 +21,9 @@ class DeploymentTaskfileTests(unittest.TestCase):
     def test_expected_deployment_tasks_are_available(self) -> None:
         self.assertEqual(
             {
+                "esp32:compile",
+                "esp32:flash-usb",
+                "esp32:ota",
                 "simpmusic:bridge:build",
                 "simpmusic:bridge:deploy",
                 "simpmusic:bridge:verify",
@@ -35,6 +38,15 @@ class DeploymentTaskfileTests(unittest.TestCase):
             },
             set(self.tasks),
         )
+
+    def test_esp32_deployments_use_explicit_usb_and_ota_targets(self) -> None:
+        usb = repr(self.tasks["esp32:flash-usb"])
+        ota = repr(self.tasks["esp32:ota"])
+
+        self.assertIn("ESP32_USB_PORT", usb)
+        self.assertIn("ESP32_HOST", ota)
+        self.assertIn("esphome upload", usb)
+        self.assertIn("esphome upload", ota)
 
     def test_default_deploy_does_not_activate_custom_addon(self) -> None:
         commands = self.tasks["simpmusic:deploy"]["cmds"]

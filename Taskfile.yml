@@ -12,8 +12,38 @@ vars:
   PYTHON: /usr/bin/python3
   CUSTOM_ADDON: local_simpmusic_music_assistant
   OFFICIAL_ADDON: d5369777_music_assistant
+  ESPHOME_CONFIG: voice-presence-s3-4mb.yaml
+  ESP32_USB_PORT: /dev/cu.usbmodem1101
+  ESP32_HOST: s3-voice-presence.local
 
 tasks:
+  esp32:compile:
+    desc: Compile the production ESP32 voice satellite firmware
+    preconditions:
+      - sh: command -v esphome
+        msg: ESPHome is required to compile the voice satellite firmware.
+      - sh: test -f "{{.ROOT_DIR}}/{{.ESPHOME_CONFIG}}"
+        msg: The production ESPHome configuration is unavailable.
+    cmds:
+      - esphome compile "{{.ROOT_DIR}}/{{.ESPHOME_CONFIG}}"
+
+  esp32:flash-usb:
+    desc: Compile and flash the production firmware over USB
+    deps:
+      - esp32:compile
+    preconditions:
+      - sh: test -e "{{.ESP32_USB_PORT}}"
+        msg: Attach the ESP32 USB data connection or override ESP32_USB_PORT.
+    cmds:
+      - esphome upload "{{.ROOT_DIR}}/{{.ESPHOME_CONFIG}}" --device "{{.ESP32_USB_PORT}}"
+
+  esp32:ota:
+    desc: Compile and upload the production firmware over ESPHome OTA
+    deps:
+      - esp32:compile
+    cmds:
+      - esphome upload "{{.ROOT_DIR}}/{{.ESPHOME_CONFIG}}" --device "{{.ESP32_HOST}}"
+
   simpmusic:bridge:build:
     desc: Build the pinned ARM64 SimpMusic bridge image locally
     dir: "{{.ROOT_DIR}}/{{.BRIDGE_DEPLOY_DIR}}"

@@ -139,6 +139,9 @@ class MusicAudioGraphTests(unittest.TestCase):
                 self.assertFalse(wifi["fast_connect"])
                 self.assertNotIn("bssid", wifi["networks"][0])
 
+        production_wifi = _load_config("voice-presence-s3-4mb.yaml")["wifi"]
+        self.assertEqual("9dB", production_wifi["output_power"])
+
     def test_voice_assistant_ducks_music_and_does_not_own_amplifier(self) -> None:
         config = _load_config("voice-presence-s3-4mb.yaml")
         voice = config["voice_assistant"]

@@ -175,6 +175,18 @@ class MusicAudioGraphTests(unittest.TestCase):
         self.assertIn("amp_enable", repr(player["on_idle"]))
         self.assertIn("amp_enable", repr(player["on_pause"]))
 
+    def test_wake_word_has_audible_confirmation_before_assist(self) -> None:
+        config = _load_config("voice-presence-s3-4mb.yaml")
+        wake = config["micro_wake_word"]["on_wake_word_detected"]
+        self.assertEqual(wake[0], {"script.execute": "play_wake_beep"})
+        self.assertEqual(wake[1], {"script.wait": "play_wake_beep"})
+        self.assertIn("voice_assistant.start", wake[2])
+
+        beep = next(script for script in config["script"] if script["id"] == "play_wake_beep")
+        self.assertEqual(beep["mode"], "single")
+        self.assertTrue(any("speaker.play" in action for action in beep["then"]))
+        self.assertTrue(any("speaker.finish" in action for action in beep["then"]))
+
 
 if __name__ == "__main__":
     unittest.main()

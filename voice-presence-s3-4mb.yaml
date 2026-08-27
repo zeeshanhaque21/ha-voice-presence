@@ -158,6 +158,63 @@ script:
                 id: status_led
                 brightness: 15%
                 effect: none
+  - id: play_wake_beep
+    mode: single
+    then:
+      # Duck music before the confirmation so the beep remains audible.
+      - mixer_speaker.apply_ducking:
+          id: va_media_mixer_input
+          decibel_reduction: 30
+          duration: 50ms
+      - lambda: |-
+          id(va_announcement_mixer_input).set_audio_stream_info(
+              esphome::audio::AudioStreamInfo(16, 1, 48000));
+          id(amp_enable).turn_on();
+      # Prime the source while the mixer allocates its ring buffer.
+      - speaker.play:
+          id: va_announcement_mixer_input
+          data: [0, 0]
+      - delay: 50ms
+      - speaker.play:
+          id: va_announcement_mixer_input
+          data: !lambda |-
+            std::vector<uint8_t> data;
+            const int sample_rate = 48000;
+            const int frames = sample_rate * 80 / 1000;
+            const int frequency = 880;
+            const int period = sample_rate / frequency;
+            const int half_period = period / 2;
+            const int edge = sample_rate * 8 / 1000;
+            data.reserve(frames * 2);
+            for (int n = 0; n < frames; n++) {
+              const int phase = n % period;
+              const int triangle = phase < half_period
+                  ? (phase * 65534 / half_period) - 32767
+                  : 32767 - ((phase - half_period) * 65534 / half_period);
+              int envelope = 1000;
+              if (n < edge) {
+                envelope = n * 1000 / edge;
+              } else if (n >= frames - edge) {
+                envelope = (frames - n) * 1000 / edge;
+              }
+              const int16_t sample = static_cast<int16_t>(triangle * envelope / 6000);
+              data.push_back(static_cast<uint8_t>(sample & 0xff));
+              data.push_back(static_cast<uint8_t>((sample >> 8) & 0xff));
+            }
+            return data;
+      - delay: 85ms
+      - speaker.finish: va_announcement_mixer_input
+      - wait_until:
+          condition:
+            speaker.is_stopped: va_announcement_mixer_input
+          timeout: 1s
+      - if:
+          condition:
+            and:
+              - speaker.is_stopped: va_media_mixer_input
+              - speaker.is_stopped: va_announcement_mixer_input
+          then:
+            - switch.turn_off: amp_enable
 
 output:
   - platform: ledc
@@ -330,6 +387,8 @@ micro_wake_word:
   models:
     - model: hey_jarvis
   on_wake_word_detected:
+    - script.execute: play_wake_beep
+    - script.wait: play_wake_beep
     - voice_assistant.start:
         wake_word: !lambda return wake_word;
 

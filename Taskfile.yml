@@ -118,7 +118,7 @@ tasks:
             set -eu
             test "$(systemctl is-enabled nfs-server)" = "enabled"
             test "$(systemctl is-active nfs-server)" = "active"
-            test "$(sudo cat /proc/fs/nfsd/threads)" = "8"
+            test "$(sudo cat /proc/fs/nfsd/threads)" = "2"
             sudo exportfs -v | grep -q "/tank/simpmusic-cache"
             test -n "$(find /tank/simpmusic-cache/tracks -type f -name "*.opus" -print -quit)"
             test -n "$(find /tank/simpmusic-cache/tracks -type f -name "*.opus.json" -print -quit)"
@@ -146,7 +146,7 @@ tasks:
             set -eu
             sudo systemctl restart nfs-server
             test "$(systemctl is-active nfs-server)" = "active"
-            test "$(sudo cat /proc/fs/nfsd/threads)" = "8"
+            test "$(sudo cat /proc/fs/nfsd/threads)" = "2"
           '
           task simpmusic:nfs:verify
 

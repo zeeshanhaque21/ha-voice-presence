@@ -87,6 +87,12 @@ class DeploymentTaskfileTests(unittest.TestCase):
         self.assertIn("RequiresMountsFor=/tank/simpmusic-cache", override)
         self.assertIn("Restart=on-failure", override)
 
+        worker_config = (
+            ROOT
+            / "spikes/simpmusic-ma-provider/deploy/nfs/zz-simpmusic-cache.conf"
+        ).read_text()
+        self.assertIn("threads=2", worker_config)
+
     def test_nfs_restart_refuses_active_partial_downloads(self) -> None:
         rendered = repr(self.tasks["simpmusic:nfs:restart"])
 

@@ -141,6 +141,13 @@ binary_sensor:
         then:
           - switch.toggle: use_wake_word
 
+button:
+  - platform: template
+    name: Test Wake Beep
+    entity_category: diagnostic
+    on_press:
+      - script.execute: play_wake_beep
+
 script:
   - id: toggle_assist
     then:

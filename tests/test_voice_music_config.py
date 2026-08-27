@@ -186,6 +186,13 @@ class MusicAudioGraphTests(unittest.TestCase):
         self.assertEqual(beep["mode"], "single")
         self.assertEqual(config["wake_beep"]["speaker"], "va_announcement_mixer_input")
         self.assertIn("wake_beep", config["external_components"][0]["components"])
+        test_button = next(
+            button for button in config["button"] if button["name"] == "Test Wake Beep"
+        )
+        self.assertEqual(test_button["entity_category"], "diagnostic")
+        self.assertEqual(
+            test_button["on_press"], [{"script.execute": "play_wake_beep"}]
+        )
         self.assertTrue(
             any("wake_beep_feedback).play" in action.get("lambda", "") for action in beep["then"])
         )

@@ -393,7 +393,34 @@ tasks:
             install -m 0644 \
               /tmp/s3_voice_music_package.yaml \
               /config/packages/s3_voice_music.yaml
-            ha core check
+
+            config=/config/configuration.yaml
+            package_include="    s3_voice_music: !include packages/s3_voice_music.yaml"
+            if ! grep -Fqx "$package_include" "$config"; then
+              test "$(grep -c "^  packages:$" "$config")" -eq 1
+              if grep -Eq "^[[:space:]]+s3_voice_music:" "$config"; then
+                echo "A different s3_voice_music package mapping already exists" >&2
+                exit 1
+              fi
+              backup=/config/.configuration.yaml.s3_voice_music.bak
+              staged=/config/.configuration.yaml.s3_voice_music.new
+              cp -p "$config" "$backup"
+              awk '
+                { print }
+                /^  packages:$/ {
+                  print "    s3_voice_music: !include packages/s3_voice_music.yaml"
+                }
+              ' "$config" > "$staged"
+              cp -p "$staged" "$config"
+              if ! ha core check; then
+                cp -p "$backup" "$config"
+                ha core check
+                echo "Restored configuration.yaml after voice package validation failed" >&2
+                exit 1
+              fi
+            else
+              ha core check
+            fi
             ha core info >/dev/null
             ha core restart
             attempt_count=0

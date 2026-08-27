@@ -96,7 +96,8 @@ Deploy both owned files, validate the complete Home Assistant configuration, and
 task ha:voice:deploy
 ```
 
-The task inspects and stops active playback before the Core restart, copies only these two repository-owned files, runs `ha core check`, and waits for Core to return to the running state.
+The task inspects and stops active playback before the Core restart, copies only these two repository-owned files, and adds an idempotent named package include under the existing `homeassistant.packages` mapping.
+It preserves a backup of `configuration.yaml`, restores that backup if `ha core check` fails, and waits for Core to return to the running state after successful validation.
 
 The custom sentence in `custom_sentences/en/s3_voice_volume.yaml` maps unqualified commands such as `set volume to 50 percent` to media players in the Living Room area.
 It uses Home Assistant's native `HassSetVolume` intent, including spoken-number parsing from zero through one hundred.

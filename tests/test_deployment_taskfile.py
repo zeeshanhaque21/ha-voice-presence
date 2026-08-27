@@ -175,6 +175,12 @@ class DeploymentTaskfileTests(unittest.TestCase):
         )
         self.assertIn("/config/custom_sentences/en/s3_voice_music.yaml", rendered)
         self.assertIn("/config/packages/s3_voice_music.yaml", rendered)
+        self.assertIn(
+            "s3_voice_music: !include packages/s3_voice_music.yaml", rendered
+        )
+        self.assertIn(".configuration.yaml.s3_voice_music.bak", rendered)
+        self.assertIn('cp -p "$backup" "$config"', rendered)
+        self.assertIn("Restored configuration.yaml", rendered)
         self.assertIn("ha core check", rendered)
         self.assertLess(rendered.index("ha core check"), rendered.index("ha core restart"))
         self.assertIn("media_player/media_stop", rendered)

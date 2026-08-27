@@ -405,12 +405,12 @@ tasks:
               backup=/config/.configuration.yaml.s3_voice_music.bak
               staged=/config/.configuration.yaml.s3_voice_music.new
               cp -p "$config" "$backup"
-              awk '
-                { print }
-                /^  packages:$/ {
-                  print "    s3_voice_music: !include packages/s3_voice_music.yaml"
-                }
-              ' "$config" > "$staged"
+              while IFS= read -r line || [ -n "$line" ]; do
+                printf "%s\n" "$line"
+                if [ "$line" = "  packages:" ]; then
+                  printf "%s\n" "$package_include"
+                fi
+              done < "$config" > "$staged"
               cp -p "$staged" "$config"
               if ! ha core check; then
                 cp -p "$backup" "$config"

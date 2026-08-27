@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import subprocess
 import unittest
 from pathlib import Path
 
@@ -163,7 +164,9 @@ class DeploymentTaskfileTests(unittest.TestCase):
         self.assertIn("Home Assistant did not persist", self.configure_player)
 
     def test_voice_music_deployment_is_scoped_and_checked_before_restart(self) -> None:
-        rendered = repr(self.tasks["ha:voice:deploy"])
+        task = self.tasks["ha:voice:deploy"]
+        command = task["cmds"][0]["cmd"]
+        rendered = repr(task)
 
         self.assertEqual(
             self.taskfile["vars"]["VOICE_MUSIC_SENTENCE"],
@@ -186,6 +189,14 @@ class DeploymentTaskfileTests(unittest.TestCase):
         self.assertIn("media_player/media_stop", rendered)
         self.assertIn('player_state\" = \"playing', rendered)
         self.assertIn('grep -q "^state: running$"', rendered)
+        syntax = subprocess.run(
+            ["sh", "-n"],
+            input=command,
+            text=True,
+            capture_output=True,
+            check=False,
+        )
+        self.assertEqual(syntax.returncode, 0, syntax.stderr)
 
     def test_rollback_waits_for_official_server_readiness(self) -> None:
         rendered = repr(self.tasks["simpmusic:addon:rollback"])

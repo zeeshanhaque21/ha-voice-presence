@@ -184,8 +184,17 @@ class MusicAudioGraphTests(unittest.TestCase):
 
         beep = next(script for script in config["script"] if script["id"] == "play_wake_beep")
         self.assertEqual(beep["mode"], "single")
-        self.assertTrue(any("speaker.play" in action for action in beep["then"]))
-        self.assertTrue(any("speaker.finish" in action for action in beep["then"]))
+        self.assertEqual(config["wake_beep"]["speaker"], "va_announcement_mixer_input")
+        self.assertIn("wake_beep", config["external_components"][0]["components"])
+        self.assertTrue(
+            any("wake_beep_feedback).play" in action.get("lambda", "") for action in beep["then"])
+        )
+        self.assertFalse(any("speaker.play" in action for action in beep["then"]))
+
+        source = (ROOT / "components" / "wake_beep" / "wake_beep.cpp").read_text()
+        self.assertIn("this->write_offset_ += written", source)
+        self.assertIn("this->audio_.size() - this->write_offset_", source)
+        self.assertIn("Wake beep complete: wrote all %u bytes", source)
 
 
 if __name__ == "__main__":

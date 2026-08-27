@@ -435,9 +435,12 @@ Never place the bearer token or a resolved private media URL in this repository.
 
 Add the official Home Assistant Music Assistant integration.
 
-Enable Music Assistant's Home Assistant player provider and import the original ESPHome `Speaker` entity.
+Run `task simpmusic:player:configure` with an owner/admin `HASS_TOKEN` available through Bitwarden Secrets Manager or the environment.
+The task uses Home Assistant's authenticated add-on ingress identity and does not require browser automation or a separate Music Assistant token.
+It idempotently enables Music Assistant's `hass_players` provider and imports the original ESPHome `Speaker` entity.
 Music Assistant will create a second Home Assistant player entity representing the imported player.
-Assign that Music Assistant entity to the `Living Room` area and expose it to Assist.
+The task finds that wrapper by unique ID and assigns its device to the original ESPHome device's `Living Room` area.
+Expose the wrapper entity to Assist.
 Hide the original ESPHome player from Assist to avoid ambiguous duplicate area targets while leaving it available to Music Assistant.
 
 Use Home Assistant Developer Tools to call `music_assistant.search` with `Wheels on the Bus` before testing voice.

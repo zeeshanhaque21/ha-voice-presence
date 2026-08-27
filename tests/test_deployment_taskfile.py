@@ -32,6 +32,8 @@ class DeploymentTaskfileTests(unittest.TestCase):
                 "simpmusic:nfs:restart",
                 "simpmusic:addon:deploy",
                 "simpmusic:addon:activate",
+                "simpmusic:addon:restart",
+                "simpmusic:player:configure",
                 "simpmusic:addon:rollback",
                 "simpmusic:deploy",
                 "simpmusic:status",
@@ -92,16 +94,14 @@ class DeploymentTaskfileTests(unittest.TestCase):
         self.assertIn("systemctl enable nfs-server", rendered)
 
         override = (
-            ROOT
-            / "spikes/simpmusic-ma-provider/deploy/nfs/nfs-server-simpmusic.conf"
+            ROOT / "spikes/simpmusic-ma-provider/deploy/nfs/nfs-server-simpmusic.conf"
         ).read_text()
         self.assertIn("After=zfs-mount.service zfs.target", override)
         self.assertIn("RequiresMountsFor=/tank/simpmusic-cache", override)
         self.assertIn("Restart=on-failure", override)
 
         worker_config = (
-            ROOT
-            / "spikes/simpmusic-ma-provider/deploy/nfs/zz-simpmusic-cache.conf"
+            ROOT / "spikes/simpmusic-ma-provider/deploy/nfs/zz-simpmusic-cache.conf"
         ).read_text()
         self.assertIn("threads=2", worker_config)
 
@@ -124,6 +124,24 @@ class DeploymentTaskfileTests(unittest.TestCase):
         self.assertNotIn("http://127.0.0.1:8095/info", rendered)
         self.assertIn("attempt_count", rendered)
         self.assertIn("exit 1", rendered)
+
+    def test_addon_restart_refuses_active_partial_downloads(self) -> None:
+        restart = repr(self.tasks["simpmusic:addon:restart"])
+
+        self.assertIn('name "*.part"', restart)
+        self.assertIn("ha apps restart {{.CUSTOM_ADDON}}", restart)
+        self.assertIn("http://{{.HAOS_ADDRESS}}:8095/info", restart)
+        self.assertIn("attempt_count", restart)
+
+    def test_player_configuration_uses_hass_owner_ingress_without_browser(self) -> None:
+        rendered = repr(self.tasks["simpmusic:player:configure"])
+
+        self.assertIn("bws secret list", rendered)
+        self.assertIn('select(.key == "HASS_TOKEN")', rendered)
+        self.assertIn("configure_hass_player.py", rendered)
+        self.assertIn("MA_INGRESS_HOST", rendered)
+        self.assertIn("HASS_PLAYER_ENTITY", rendered)
+        self.assertNotIn("MASS_TOKEN", rendered)
 
     def test_rollback_waits_for_official_server_readiness(self) -> None:
         rendered = repr(self.tasks["simpmusic:addon:rollback"])

@@ -142,6 +142,25 @@ class MusicAudioGraphTests(unittest.TestCase):
         production_wifi = _load_config("voice-presence-s3-4mb.yaml")["wifi"]
         self.assertEqual("9dB", production_wifi["output_power"])
 
+    def test_api_client_disconnect_only_stops_wake_word_after_last_client(self) -> None:
+        for filename in (
+            "voice-presence-s3-4mb-sim-template.yaml",
+            "voice-presence-s3-4mb.yaml",
+        ):
+            with self.subTest(filename=filename):
+                disconnected = _load_config(filename)["api"][
+                    "on_client_disconnected"
+                ]
+                self.assertEqual(len(disconnected), 1)
+                guarded = disconnected[0]["if"]
+                self.assertEqual(
+                    guarded["condition"], {"not": {"api.connected": None}}
+                )
+                self.assertEqual(
+                    guarded["then"],
+                    [{"voice_assistant.stop": None}, {"micro_wake_word.stop": None}],
+                )
+
     def test_voice_assistant_ducks_music_and_does_not_own_amplifier(self) -> None:
         config = _load_config("voice-presence-s3-4mb.yaml")
         voice = config["voice_assistant"]

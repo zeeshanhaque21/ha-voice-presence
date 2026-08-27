@@ -74,8 +74,13 @@ api:
         then:
           - micro_wake_word.start:
   on_client_disconnected:
-    - voice_assistant.stop:
-    - micro_wake_word.stop:
+    - if:
+        condition:
+          not:
+            api.connected:
+        then:
+          - voice_assistant.stop:
+          - micro_wake_word.stop:
 
 wifi:
   networks:

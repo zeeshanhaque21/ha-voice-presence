@@ -75,7 +75,7 @@ class MusicAudioGraphTests(unittest.TestCase):
         self.assertEqual(media["sample_rate"], 48000)
 
         player = config["media_player"][0]
-        self.assertEqual(player["volume_initial"], "80%")
+        self.assertEqual(player["volume_initial"], "100%")
         self.assertEqual(player["buffer_size"], 192000)
         self.assertFalse(player["task_stack_in_psram"])
         self.assertEqual(

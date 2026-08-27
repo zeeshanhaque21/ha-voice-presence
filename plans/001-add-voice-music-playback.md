@@ -501,6 +501,17 @@ Use a known unplayable candidate or a controlled bridge response to verify it is
 
 **Verify**: Partial files never become playable, NAS failure degrades according to policy, cache writes recover, near-expiry streams refresh, invalid authentication is distinguished from bridge unavailability, and unplayable results are rejected.
 
+### Live NAS reboot acceptance (2026-08-26)
+
+The NAS reboot acceptance test was run against `moonscapenas` at `192.168.68.119` after verifying zero cache partial files, healthy ZFS pools, an active and enabled NFS service, the running bridge container, and an autostart-enabled `haos` VM.
+The NAS boot ID changed from `61111296-9242-438b-9194-372b62500c50` to `57a61f84-e652-48c0-a3cf-e19bfcc5edb1`, proving that the host reboot completed.
+After reboot, ZFS was healthy, NFS was enabled and active with two worker threads, the export was present, the bridge container recovered, all 19 NAS containers were running, and the `haos` VM was running.
+The HAOS NFS mount was active and writable at `/media/simpmusic_cache`, and both completed Opus files and sidecars remained present.
+The custom add-on retained `boot: auto` while the official add-on retained `boot: manual`.
+HA Core required approximately seven minutes to reach `RUNNING`; the Music Assistant add-on loaded the SimpMusic bridge and cache during that interval and the player configuration task succeeded idempotently once the Home Assistant WebSocket became available.
+The post-reboot voice request returned `Playing media`, both the native ESPHome player and Music Assistant wrapper entered `playing`, and the cached track SHA-256, size, and mtime were unchanged with no `.part` file.
+The ESP32 remained reachable at `192.168.68.136` with zero packet loss, and `ha core check` passed after recovery.
+
 ### Step 10: Finish documentation and repository checks
 
 Update `README.md` only if needed to state that the speaker supports Music Assistant playback and to explain the no-AEC limitation during self-playback.
@@ -549,27 +560,27 @@ Ensure each full sentence occupies its own Markdown line.
 - [x] Voice Assistant outputs through `ha_speaker` and no longer toggles the amplifier directly.
 - [x] Voice Assistant ducks the media mixer input during an interaction and restores it on both normal end and error.
 - [ ] A ten-minute production stream produces no reboot, allocation failure, watchdog reset, repeated underrun, or repeated API disconnect.
-- [ ] The SimpMusic bridge builds against explicitly recorded SimpMusic and core revisions.
-- [ ] The bridge is loopback-only or protected by a bearer token and network ingress controls.
-- [ ] The bridge health endpoint reports `simpmusic-bridge` and the deployed core revision.
+- [x] The SimpMusic bridge builds against explicitly recorded SimpMusic and core revisions.
+- [x] The bridge is loopback-only or protected by a bearer token and network ingress controls.
+- [x] The bridge health endpoint reports `simpmusic-bridge` and the deployed core revision.
 - [x] Provider lint and contract tests pass with the pinned `music-assistant-models` version.
-- [ ] A live SimpMusic search returns a preflighted result and its audio source accepts byte ranges.
+- [x] A live SimpMusic search returns a preflighted result and its audio source accepts byte ranges.
 - [x] HAOS mounts the NAS share at `/media/simpmusic_cache`, and a process on the HAOS host can write, flush, rename, and delete a test file there.
-- [ ] The cache path reports NAS capacity and remains present after an HAOS VM restart.
+- [x] The cache path reports NAS capacity and remains present after an HAOS VM restart.
 - [ ] Cold playback starts before the background cache job completes.
 - [x] Cache jobs are deduplicated by video ID and never buffer the complete track in memory.
 - [x] WebM/Opus sources are validated, losslessly remuxed into Ogg Opus `.opus` files, tagged, and atomically published with a sidecar.
 - [x] Partial, invalid, interrupted, or low-space downloads never appear as completed tracks.
 - [x] Provider startup reconstructs its completed-cache index from NAS sidecars.
-- [ ] Cached-title search and `LOCAL_FILE` playback work while the bridge and upstream network are unavailable.
+- [x] Cached-title search and `LOCAL_FILE` playback work while the bridge and upstream network are unavailable.
 - [x] No separate filesystem provider is configured for the cache directory in the repository or deployment instructions.
 - [ ] A near-expiry stream is resolved again before playback rather than reused after expiry.
 - [ ] Invalid bridge authentication and bridge unavailability produce distinct, recoverable failures.
-- [ ] Music Assistant imports the ESPHome speaker and its proxy player is the only Assist-exposed Living Room music target.
+- [x] Music Assistant imports the ESPHome speaker and its proxy player is the only Assist-exposed Living Room music target.
 - [ ] One cold request and five warm requests play `Wheels on the Bus`, and the same sequence passes for a second title.
 - [ ] The selected item appears in the Music Assistant queue and normal pause, resume, stop, and volume controls work.
 - [ ] Wake-word behavior during self-playback is reported with a sample size and the front-button fallback remains functional.
-- [ ] `ha core check` succeeds after the Home Assistant changes.
+- [x] `ha core check` succeeds after the Home Assistant changes.
 - [x] No bearer tokens, copyrighted media files, resolved stream URLs, or other provider secrets are committed.
 - [x] `rtk git diff --check` exits 0.
 - [x] No files outside the in-scope list are modified.

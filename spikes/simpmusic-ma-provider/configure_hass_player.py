@@ -126,6 +126,47 @@ async def get_hass_user(ha_url: str, token: str) -> dict[str, Any]:
         return await websocket_command(websocket, 1, "auth/current_user")
 
 
+async def configure_hass_internal_url(
+    ha_url: str, token: str, internal_url: str
+) -> bool:
+    """Make device-facing media URLs use a LAN-reachable Home Assistant URL."""
+    ha_url = ha_url.rstrip("/")
+    internal_url = internal_url.rstrip("/")
+    headers = {"Authorization": f"Bearer {token}"}
+    websocket_url = ha_url.replace("http://", "ws://", 1).replace(
+        "https://", "wss://", 1
+    )
+
+    async with aiohttp.ClientSession(headers=headers) as session:
+        async with session.get(f"{ha_url}/api/config") as response:
+            response.raise_for_status()
+            current = await response.json()
+        if current.get("internal_url") == internal_url:
+            return False
+
+        async with session.ws_connect(f"{websocket_url}/api/websocket") as websocket:
+            required = await websocket.receive_json()
+            if required.get("type") != "auth_required":
+                raise RuntimeError("Unexpected Home Assistant authentication handshake")
+            await websocket.send_json({"type": "auth", "access_token": token})
+            authenticated = await websocket.receive_json()
+            if authenticated.get("type") != "auth_ok":
+                raise RuntimeError("HASS_TOKEN was rejected by Home Assistant")
+            await websocket_command(
+                websocket,
+                1,
+                "config/core/update",
+                internal_url=internal_url,
+            )
+
+        async with session.get(f"{ha_url}/api/config") as response:
+            response.raise_for_status()
+            updated = await response.json()
+        if updated.get("internal_url") != internal_url:
+            raise RuntimeError("Home Assistant did not persist the internal URL")
+        return True
+
+
 def merge_player_ids(configured: Sequence[str], target: str) -> list[str]:
     """Return stable, de-duplicated player IDs containing the target."""
     return list(dict.fromkeys([*configured, target]))
@@ -293,6 +334,7 @@ def parse_args() -> argparse.Namespace:
     """Parse command-line arguments."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--ha-url", required=True)
+    parser.add_argument("--ha-internal-url", required=True)
     parser.add_argument("--haos-ssh", required=True)
     parser.add_argument("--ingress-host", required=True)
     parser.add_argument("--ingress-port", type=int, default=8094)
@@ -308,6 +350,9 @@ async def async_main(args: argparse.Namespace) -> None:
     user = await get_hass_user(args.ha_url, token)
     if not user.get("is_owner") or not user.get("is_admin"):
         raise RuntimeError("HASS_TOKEN must belong to a Home Assistant owner/admin")
+    internal_url_changed = await configure_hass_internal_url(
+        args.ha_url, token, args.ha_internal_url
+    )
 
     async with SSHIngressRelay(
         args.haos_ssh, args.ingress_host, args.ingress_port
@@ -327,6 +372,8 @@ async def async_main(args: argparse.Namespace) -> None:
                 "wrapper_entity": wrapper_entity,
                 "area_id": area_id,
                 "area_changed": area_changed,
+                "internal_url": args.ha_internal_url.rstrip("/"),
+                "internal_url_changed": internal_url_changed,
             },
             indent=2,
         )

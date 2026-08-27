@@ -109,6 +109,8 @@ The command uses Home Assistant's authenticated add-on ingress identity, so it d
 The task idempotently creates or updates Music Assistant's `hass_players` provider with `media_player.s3_voice_presence_speaker`.
 It then finds the Music Assistant wrapper entity by unique ID and assigns its device to the ESPHome player's existing Home Assistant area.
 This area alignment lets the built-in media search-and-play intent resolve the Music Assistant wrapper from the voice satellite.
+The task also sets Home Assistant's internal URL to the LAN endpoint in `HASS_URL` and verifies that it persisted.
+This prevents TTS proxy URLs from using a HAOS VM-private address that the ESP32 cannot route to.
 
 ## Validate
 

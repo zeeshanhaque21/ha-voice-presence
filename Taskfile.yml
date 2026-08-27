@@ -335,6 +335,7 @@ tasks:
             --with music-assistant-client \
             "{{.ROOT_DIR}}/spikes/simpmusic-ma-provider/configure_hass_player.py" \
             --ha-url "{{.HASS_URL}}" \
+            --ha-internal-url "{{.HASS_URL}}" \
             --haos-ssh "{{.HAOS_SSH}}" \
             --ingress-host "{{.MA_INGRESS_HOST}}" \
             --ingress-port "{{.MA_INGRESS_PORT}}" \

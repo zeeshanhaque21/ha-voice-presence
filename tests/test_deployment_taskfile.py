@@ -17,6 +17,9 @@ class DeploymentTaskfileTests(unittest.TestCase):
     def setUpClass(cls) -> None:
         cls.taskfile = yaml.safe_load((ROOT / "Taskfile.yml").read_text())
         cls.tasks = cls.taskfile["tasks"]
+        cls.configure_player = (
+            ROOT / "spikes" / "simpmusic-ma-provider" / "configure_hass_player.py"
+        ).read_text()
 
     def test_expected_deployment_tasks_are_available(self) -> None:
         self.assertEqual(
@@ -146,11 +149,17 @@ class DeploymentTaskfileTests(unittest.TestCase):
         self.assertIn("bws secret list", rendered)
         self.assertIn('select(.key == "HASS_TOKEN")', rendered)
         self.assertIn("configure_hass_player.py", rendered)
+        self.assertIn("--ha-internal-url", rendered)
         self.assertIn("MA_INGRESS_HOST", rendered)
         self.assertIn("HASS_PLAYER_ENTITY", rendered)
         self.assertIn('grep -q "^state: running$"', rendered)
         self.assertIn("Home Assistant Core did not reach running state", rendered)
         self.assertNotIn("MASS_TOKEN", rendered)
+        self.assertIn('"config/core/update"', self.configure_player)
+        self.assertIn(
+            'current.get("internal_url") == internal_url', self.configure_player
+        )
+        self.assertIn("Home Assistant did not persist", self.configure_player)
 
     def test_rollback_waits_for_official_server_readiness(self) -> None:
         rendered = repr(self.tasks["simpmusic:addon:rollback"])

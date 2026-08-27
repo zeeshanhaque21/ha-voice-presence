@@ -316,6 +316,18 @@ tasks:
     cmds:
       - cmd: |
           set -eu
+          ssh {{.HAOS_SSH}} '
+            attempt_count=0
+            while [ "$attempt_count" -lt 90 ]; do
+              if ha info | grep -q "^state: running$"; then
+                exit 0
+              fi
+              attempt_count=$((attempt_count + 1))
+              sleep 5
+            done
+            echo "Home Assistant Core did not reach running state" >&2
+            exit 1
+          '
           hass_token=${HASS_TOKEN:-$(bws secret list | jq -r '.[] | select(.key == "HASS_TOKEN") | .value')}
           test -n "$hass_token"
           HASS_TOKEN="$hass_token" uv run \

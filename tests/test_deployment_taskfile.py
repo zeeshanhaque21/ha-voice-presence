@@ -148,6 +148,8 @@ class DeploymentTaskfileTests(unittest.TestCase):
         self.assertIn("configure_hass_player.py", rendered)
         self.assertIn("MA_INGRESS_HOST", rendered)
         self.assertIn("HASS_PLAYER_ENTITY", rendered)
+        self.assertIn('grep -q "^state: running$"', rendered)
+        self.assertIn("Home Assistant Core did not reach running state", rendered)
         self.assertNotIn("MASS_TOKEN", rendered)
 
     def test_rollback_waits_for_official_server_readiness(self) -> None:

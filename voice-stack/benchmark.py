@@ -15,7 +15,9 @@ def load_wav(path: Path) -> tuple[int, np.ndarray]:
         if wav_file.getnchannels() != 1 or wav_file.getsampwidth() != 2:
             raise ValueError("benchmark WAV must be mono PCM16")
         sample_rate = wav_file.getframerate()
-        samples = np.frombuffer(wav_file.readframes(wav_file.getnframes()), dtype=np.int16)
+        samples = np.frombuffer(
+            wav_file.readframes(wav_file.getnframes()), dtype=np.int16
+        )
     return sample_rate, samples.astype(np.float32) / 32768.0
 
 
@@ -128,11 +130,13 @@ def main() -> None:
         first_chunk_sample_count = 0
         callback_count = 0
 
-        def on_audio(chunk: np.ndarray, _progress: float) -> int:
+        def on_audio(
+            chunk: np.ndarray, _progress: float, iteration_started: float = started
+        ) -> int:
             nonlocal first_chunk_seconds, first_chunk_sample_count, callback_count
             callback_count += 1
             if first_chunk_seconds is None and len(chunk):
-                first_chunk_seconds = time.perf_counter() - started
+                first_chunk_seconds = time.perf_counter() - iteration_started
                 first_chunk_sample_count = len(chunk)
             return 0
 
@@ -154,7 +158,9 @@ def main() -> None:
         "threads": args.threads,
         "iterations": args.iterations,
         "tts_model": str(tts_dir / args.tts_model_name),
-        "peak_rss_mb": round(resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / 1024, 1),
+        "peak_rss_mb": round(
+            resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / 1024, 1
+        ),
         "stt": {
             "load_ms": round(stt_load_seconds * 1000, 2),
             "audio_seconds": round(len(samples) / sample_rate, 3),

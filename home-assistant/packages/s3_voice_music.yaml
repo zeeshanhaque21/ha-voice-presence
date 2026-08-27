@@ -1,0 +1,13 @@
+intent_script:
+  PlayPinnedWheelsOnBus:
+    description: Play the pinned Super Simple Songs recording of Wheels on the Bus.
+    action:
+      - action: music_assistant.play_media
+        target:
+          entity_id: media_player.s3_voice_presence_speaker_2
+        data:
+          media_id: simpmusic--iSLVzMSM://track/BEO86-RwjZk
+          media_type: track
+          enqueue: replace
+    speech:
+      text: Playing Wheels on the Bus by Super Simple Songs

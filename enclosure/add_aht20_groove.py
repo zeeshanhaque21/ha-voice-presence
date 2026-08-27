@@ -9,9 +9,11 @@ Run headless:
     /Applications/Blender.app/Contents/MacOS/Blender \
         voice_presence_enclosure.blend --background --python add_aht20_groove.py
 """
-import bpy
-import bmesh
+
 from pathlib import Path
+
+import bmesh
+import bpy
 from mathutils import Vector
 
 BLEND = Path(__file__).resolve().parent / "voice_presence_enclosure.blend"
@@ -49,7 +51,9 @@ def main():
 
     def zdown(x, y):
         o = Vector((x, y, 30.0))
-        ok, loc, _n, _i = be.ray_cast(mwi @ o, (mwi.to_3x3() @ Vector((0, 0, -1))).normalized())
+        ok, loc, _n, _i = be.ray_cast(
+            mwi @ o, (mwi.to_3x3() @ Vector((0, 0, -1))).normalized()
+        )
         return round((mw @ loc).z, 2) if ok else None
 
     checks = []
@@ -57,7 +61,12 @@ def main():
     # (z~4.7, board bottom is 4.8) without hitting the rib on the way down
     for z_probe_x, y in ((-55.0, -12.7), (-54.8, -13.0)):
         hit = zdown(z_probe_x, y)
-        checks.append((f"channel open at x={z_probe_x} y={y} (hit {hit})", hit is not None and hit <= 4.85))
+        checks.append(
+            (
+                f"channel open at x={z_probe_x} y={y} (hit {hit})",
+                hit is not None and hit <= 4.85,
+            )
+        )
     # rib top: ray at rib body must hit ~20.5
     hit = zdown(-55.0, -11.2)
     checks.append((f"rib present (top {hit})", hit is not None and 20.0 <= hit <= 21.0))

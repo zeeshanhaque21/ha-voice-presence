@@ -22,6 +22,8 @@ from music_assistant_models.errors import (
     UnplayableMediaError,
 )
 from music_assistant_models.media_items import (
+    Album,
+    Artist,
     AudioFormat,
     ItemMapping,
     MediaItemImage,
@@ -65,7 +67,7 @@ from .constants import (
 if TYPE_CHECKING:
     from music_assistant import MusicAssistant
     from music_assistant.models import ProviderInstanceType
-    from music_assistant_models.config_entries import ProviderConfig
+    from music_assistant_models.config_entries import ConfigValueType, ProviderConfig
     from music_assistant_models.provider import ProviderManifest
 
 
@@ -79,6 +81,69 @@ async def setup(
     return SimpMusicProvider(mass, manifest, config, SUPPORTED_FEATURES)
 
 
+async def get_config_entries(
+    mass: MusicAssistant,
+    instance_id: str | None = None,
+    action: str | None = None,
+    values: dict[str, ConfigValueType] | None = None,
+) -> tuple[ConfigEntry, ...]:
+    """Return the Music Assistant module-level provider configuration contract."""
+    del mass, instance_id, action, values
+    return _provider_config_entries()
+
+
+def _provider_config_entries() -> tuple[ConfigEntry, ...]:
+    """Build the connection and cache settings shared by setup and editing."""
+    return (
+        CONF_ENTRY_UNOFFICIAL_PROVIDER,
+        ConfigEntry(
+            key=CONF_BRIDGE_URL,
+            type=ConfigEntryType.STRING,
+            label="SimpMusic bridge URL",
+            required=True,
+            default_value=DEFAULT_BRIDGE_URL,
+        ),
+        ConfigEntry(
+            key=CONF_API_TOKEN,
+            type=ConfigEntryType.SECURE_STRING,
+            label="Bridge bearer token",
+            required=False,
+        ),
+        ConfigEntry(
+            key=CONF_CACHE_ENABLED,
+            type=ConfigEntryType.BOOLEAN,
+            label="Enable NAS cache",
+            default_value=DEFAULT_CACHE_ENABLED,
+        ),
+        ConfigEntry(
+            key=CONF_CACHE_ROOT,
+            type=ConfigEntryType.STRING,
+            label="Cache root",
+            default_value=DEFAULT_CACHE_ROOT,
+        ),
+        ConfigEntry(
+            key=CONF_DOWNLOAD_CONCURRENCY,
+            type=ConfigEntryType.INTEGER,
+            label="Download concurrency",
+            default_value=DEFAULT_DOWNLOAD_CONCURRENCY,
+            range=(1, 8),
+        ),
+        ConfigEntry(
+            key=CONF_MINIMUM_FREE_SPACE_MB,
+            type=ConfigEntryType.INTEGER,
+            label="Minimum free space in MiB",
+            default_value=DEFAULT_MINIMUM_FREE_SPACE_MB,
+            range=(0, 1_048_576),
+        ),
+        ConfigEntry(
+            key=CONF_REMOTE_FALLBACK,
+            type=ConfigEntryType.BOOLEAN,
+            label="Use remote playback when caching fails",
+            default_value=DEFAULT_REMOTE_FALLBACK,
+        ),
+    )
+
+
 class SimpMusicProvider(MusicProvider):
     """Expose SimpMusic search and playback to Music Assistant."""
 
@@ -89,41 +154,12 @@ class SimpMusicProvider(MusicProvider):
 
     async def get_config_entries(self) -> tuple[ConfigEntry, ...]:
         """Return post-setup provider options."""
-        return (
-            CONF_ENTRY_UNOFFICIAL_PROVIDER,
-            ConfigEntry(
-                key=CONF_CACHE_ENABLED,
-                type=ConfigEntryType.BOOLEAN,
-                default_value=DEFAULT_CACHE_ENABLED,
-            ),
-            ConfigEntry(
-                key=CONF_CACHE_ROOT,
-                type=ConfigEntryType.STRING,
-                default_value=DEFAULT_CACHE_ROOT,
-            ),
-            ConfigEntry(
-                key=CONF_DOWNLOAD_CONCURRENCY,
-                type=ConfigEntryType.INTEGER,
-                default_value=DEFAULT_DOWNLOAD_CONCURRENCY,
-                range=(1, 8),
-            ),
-            ConfigEntry(
-                key=CONF_MINIMUM_FREE_SPACE_MB,
-                type=ConfigEntryType.INTEGER,
-                default_value=DEFAULT_MINIMUM_FREE_SPACE_MB,
-                range=(0, 1_048_576),
-            ),
-            ConfigEntry(
-                key=CONF_REMOTE_FALLBACK,
-                type=ConfigEntryType.BOOLEAN,
-                default_value=DEFAULT_REMOTE_FALLBACK,
-            ),
-        )
+        return _provider_config_entries()
 
     async def handle_async_init(self) -> None:
         """Create the bridge client and fail early on a bad endpoint or token."""
-        bridge_url = str(self.get_setup_value(CONF_BRIDGE_URL) or DEFAULT_BRIDGE_URL)
-        api_token_value = self.get_setup_value(CONF_API_TOKEN)
+        bridge_url = str(self.config.get_value(CONF_BRIDGE_URL) or DEFAULT_BRIDGE_URL)
+        api_token_value = self.config.get_value(CONF_API_TOKEN)
         api_token = str(api_token_value) if api_token_value else None
         self._client = SimpMusicBridgeClient(
             self.mass.http_session,
@@ -144,26 +180,26 @@ class SimpMusicProvider(MusicProvider):
         )
         self._known_tracks: dict[str, BridgeTrack] = {}
         self._cache_enabled = _as_bool(
-            self.get_setup_value(CONF_CACHE_ENABLED), DEFAULT_CACHE_ENABLED
+            self.config.get_value(CONF_CACHE_ENABLED), DEFAULT_CACHE_ENABLED
         )
         self._remote_fallback = _as_bool(
-            self.get_setup_value(CONF_REMOTE_FALLBACK), DEFAULT_REMOTE_FALLBACK
+            self.config.get_value(CONF_REMOTE_FALLBACK), DEFAULT_REMOTE_FALLBACK
         )
         if not self._cache_enabled:
             self._cache = None
             return
         cache_root_value = str(
-            self.get_setup_value(CONF_CACHE_ROOT) or DEFAULT_CACHE_ROOT
+            self.config.get_value(CONF_CACHE_ROOT) or DEFAULT_CACHE_ROOT
         )
         try:
             cache_root = validate_cache_root(cache_root_value)
             concurrency = int(
-                self.get_setup_value(CONF_DOWNLOAD_CONCURRENCY)
+                self.config.get_value(CONF_DOWNLOAD_CONCURRENCY)
                 or DEFAULT_DOWNLOAD_CONCURRENCY
             )
             minimum_free_mb = int(
-                self.get_setup_value(CONF_MINIMUM_FREE_SPACE_MB)
-                if self.get_setup_value(CONF_MINIMUM_FREE_SPACE_MB) is not None
+                self.config.get_value(CONF_MINIMUM_FREE_SPACE_MB)
+                if self.config.get_value(CONF_MINIMUM_FREE_SPACE_MB) is not None
                 else DEFAULT_MINIMUM_FREE_SPACE_MB
             )
             self._cache = CacheManager(
@@ -205,9 +241,15 @@ class SimpMusicProvider(MusicProvider):
         if known_tracks is None:
             known_tracks = self._known_tracks = {}
         known_tracks.update((track.id, track) for track in tracks)
-        merged = [entry.to_bridge_track() for entry in local_tracks]
+        # Preserve the source's relevance ranking when it is available.
+        # A cached exact-title collision must not displace the bridge's top result.
+        merged = list(tracks)
         seen = {track.id for track in merged}
-        merged.extend(track for track in tracks if track.id not in seen)
+        merged.extend(
+            entry.to_bridge_track()
+            for entry in local_tracks
+            if entry.video_id not in seen
+        )
         results.tracks = [self._parse_track(track) for track in merged[:limit]]
         return results
 
@@ -228,6 +270,82 @@ class SimpMusicProvider(MusicProvider):
             known_tracks = self._known_tracks = {}
         known_tracks[track.id] = track
         return self._parse_track(track)
+
+    async def get_album(self, prov_album_id: str) -> Album:
+        """Build album metadata from a previously resolved track."""
+        source = next(
+            (
+                track
+                for track in getattr(self, "_known_tracks", {}).values()
+                if track.album_id == prov_album_id and track.album
+            ),
+            None,
+        )
+        if source is None or source.album is None:
+            raise MediaNotFoundError(f"Album {prov_album_id} was not found")
+        album = Album(
+            item_id=prov_album_id,
+            provider=self.instance_id,
+            name=source.album,
+            provider_mappings={
+                ProviderMapping(
+                    item_id=prov_album_id,
+                    provider_domain=self.domain,
+                    provider_instance=self.instance_id,
+                    available=True,
+                    url=f"https://music.youtube.com/browse/{prov_album_id}",
+                )
+            },
+        )
+        album.artists = UniqueList(
+            ItemMapping(
+                media_type=MediaType.ARTIST,
+                item_id=artist.id,
+                provider=self.instance_id,
+                name=artist.name,
+            )
+            for artist in source.artists
+        )
+        if source.thumbnail_url:
+            album.metadata.images = UniqueList(
+                [
+                    MediaItemImage(
+                        type=ImageType.THUMB,
+                        path=source.thumbnail_url,
+                        provider=self.instance_id,
+                        remotely_accessible=True,
+                    )
+                ]
+            )
+        return album
+
+    async def get_artist(self, prov_artist_id: str) -> Artist:
+        """Build artist metadata from a previously resolved track."""
+        source = next(
+            (
+                artist
+                for track in getattr(self, "_known_tracks", {}).values()
+                for artist in track.artists
+                if artist.id == prov_artist_id
+            ),
+            None,
+        )
+        if source is None:
+            raise MediaNotFoundError(f"Artist {prov_artist_id} was not found")
+        return Artist(
+            item_id=source.id,
+            provider=self.instance_id,
+            name=source.name,
+            provider_mappings={
+                ProviderMapping(
+                    item_id=source.id,
+                    provider_domain=self.domain,
+                    provider_instance=self.instance_id,
+                    available=True,
+                    url=f"https://music.youtube.com/channel/{source.id}",
+                )
+            },
+        )
 
     async def get_stream_details(
         self, item_id: str, media_type: MediaType

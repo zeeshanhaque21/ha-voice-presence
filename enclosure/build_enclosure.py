@@ -52,10 +52,9 @@ from __future__ import annotations
 import math
 from pathlib import Path
 
-import bpy
 import bmesh
+import bpy
 from mathutils import Vector
-
 
 ROOT = Path(__file__).resolve().parent
 EXPORTS = ROOT / "exports"
@@ -200,11 +199,7 @@ def radar_rear_y() -> float:
 
 def mic_disc_z() -> float:
     """Centre Z of an INMP441 seated against the lid underside."""
-    return (
-        lid_underside()
-        - CONFIG["mic_axial_clearance"]
-        - CONFIG["mic_thickness"] / 2
-    )
+    return lid_underside() - CONFIG["mic_axial_clearance"] - CONFIG["mic_thickness"] / 2
 
 
 def clear_scene() -> None:
@@ -218,7 +213,9 @@ def clear_scene() -> None:
         bpy.data.collections.remove(col)
 
 
-def material(name: str, rgba: tuple[float, float, float, float], metallic=0.0, roughness=0.45):
+def material(
+    name: str, rgba: tuple[float, float, float, float], metallic=0.0, roughness=0.45
+):
     mat = bpy.data.materials.new(name)
     mat.diffuse_color = rgba
     mat.use_nodes = True
@@ -256,7 +253,9 @@ def prism_x(name: str, width, yz_points, mat=None):
     this model.
     """
     half = width / 2
-    vertices = [(-half, y, z) for y, z in yz_points] + [(half, y, z) for y, z in yz_points]
+    vertices = [(-half, y, z) for y, z in yz_points] + [
+        (half, y, z) for y, z in yz_points
+    ]
     count = len(yz_points)
     faces = [
         tuple(range(count - 1, -1, -1)),
@@ -279,7 +278,9 @@ def prism_x(name: str, width, yz_points, mat=None):
 def prism_y(name: str, depth, xz_points, mat=None):
     """Create a prism along Y from a polygon described in the XZ plane."""
     half = depth / 2
-    vertices = [(x, -half, z) for x, z in xz_points] + [(x, half, z) for x, z in xz_points]
+    vertices = [(x, -half, z) for x, z in xz_points] + [
+        (x, half, z) for x, z in xz_points
+    ]
     count = len(xz_points)
     faces = [
         tuple(range(count - 1, -1, -1)),
@@ -299,7 +300,9 @@ def prism_y(name: str, depth, xz_points, mat=None):
     return obj
 
 
-def cylinder(name: str, radius, depth, location, rotation=(0, 0, 0), mat=None, vertices=48):
+def cylinder(
+    name: str, radius, depth, location, rotation=(0, 0, 0), mat=None, vertices=48
+):
     bpy.ops.mesh.primitive_cylinder_add(
         vertices=vertices,
         radius=radius,
@@ -317,7 +320,13 @@ def cylinder(name: str, radius, depth, location, rotation=(0, 0, 0), mat=None, v
 def wall_disc(name: str, radius, thickness, location, mat=None, vertices=64):
     """Disc whose axis runs along Y, i.e. lying flat against the front wall."""
     return cylinder(
-        name, radius, thickness, location, rotation=(math.pi / 2, 0, 0), mat=mat, vertices=vertices
+        name,
+        radius,
+        thickness,
+        location,
+        rotation=(math.pi / 2, 0, 0),
+        mat=mat,
+        vertices=vertices,
     )
 
 
@@ -365,7 +374,11 @@ def cut_slot_y(target, name, center_x, center_z, length, height, depth=6.0):
     """Cut a horizontal capsule slot through a wall normal to Y."""
     radius = height / 2
     y = -CONFIG["outer_depth"] / 2
-    middle = box(f"{name}_mid", (max(0.1, length - height), depth, height), (center_x, y, center_z))
+    middle = box(
+        f"{name}_mid",
+        (max(0.1, length - height), depth, height),
+        (center_x, y, center_z),
+    )
     left = cylinder(
         f"{name}_left",
         radius,
@@ -557,7 +570,11 @@ def board_cradle(name, center, board_width, board_depth, print_mat, lip_standoff
         box(
             f"{name}_stop_front",
             (board_width + 2 * (c["fit"] + wall_t), wall_t, wall_top - floor),
-            (x, y - board_depth / 2 - c["fit"] - wall_t / 2, floor + (wall_top - floor) / 2),
+            (
+                x,
+                y - board_depth / 2 - c["fit"] - wall_t / 2,
+                floor + (wall_top - floor) / 2,
+            ),
             print_mat,
         )
     )
@@ -617,7 +634,11 @@ def speaker_cradle(print_mat):
             box(
                 f"speaker_channel_lip_{tag}",
                 (rib + 1.2, lip, span),
-                (sx + side * (half + rib / 2 - 0.6), front + flange + 0.3 + lip / 2, (z0 + z1) / 2),
+                (
+                    sx + side * (half + rib / 2 - 0.6),
+                    front + flange + 0.3 + lip / 2,
+                    (z0 + z1) / 2,
+                ),
                 print_mat,
             )
         )
@@ -668,7 +689,9 @@ def create_body(print_mat):
     # trapped by channels rather than screwed through the wall.
     speaker_x, speaker_z = c["speaker_center"]
     for i, length in enumerate((42, 54, 60, 62, 60, 54, 42)):
-        cut_slot_y(body, f"grille_{i}", speaker_x, speaker_z + (i - 3) * 4.0, length, 2.2)
+        cut_slot_y(
+            body, f"grille_{i}", speaker_x, speaker_z + (i - 3) * 4.0, length, 2.2
+        )
 
     # Radar window: a pocket on the inside leaves an intact outer skin, sized so
     # the wall's inner face survives around it as a seat for the board.
@@ -682,14 +705,16 @@ def create_body(print_mat):
     window_rear = radar_rear_y()
     antenna_z = radar_z + c["radar_antenna_offset_z"]
     window_bottom = (
-        antenna_z
-        - c["radar_antenna_size"][1] / 2
-        - c["radar_window_bottom_clearance"]
+        antenna_z - c["radar_antenna_size"][1] / 2 - c["radar_window_bottom_clearance"]
     )
     window_top = height + c["radar_window_top_overrun"]
     radar_recess = box(
         "radar_window_recess",
-        (c["radar_window_width"], window_rear - window_front, window_top - window_bottom),
+        (
+            c["radar_window_width"],
+            window_rear - window_front,
+            window_top - window_bottom,
+        ),
         (
             radar_x,
             (window_front + window_rear) / 2,
@@ -714,7 +739,9 @@ def create_body(print_mat):
         print_mat,
         lip_standoff=c["board_lip_standoff_bare"],
     )
-    mounts += board_cradle("ESP32", c["esp_center"], c["esp_width"], c["esp_depth"], print_mat)
+    mounts += board_cradle(
+        "ESP32", c["esp_center"], c["esp_width"], c["esp_depth"], print_mat
+    )
 
     # Lid bosses hug the side walls, which both stiffens them and keeps them
     # out of the front-wall component band.
@@ -737,7 +764,10 @@ def create_body(print_mat):
     # Pilot holes come after the union so they survive it.
     for i, (x, y) in enumerate(c["lid_boss_points"]):
         hole = cylinder(
-            f"lid_pilot_{i}", c["lid_screw_pilot"] / 2, 20.0, (x, y, lid_underside() - 9.0)
+            f"lid_pilot_{i}",
+            c["lid_screw_pilot"] / 2,
+            20.0,
+            (x, y, lid_underside() - 9.0),
         )
         apply_boolean(body, hole)
 
@@ -909,11 +939,17 @@ def component_speaker(mats):
     front = front_inner_y()
     w, h, d = c["speaker_width"], c["speaker_height"], c["speaker_depth"]
 
-    flange = box("SPK_flange", (w, 2.2, h), (x, front + 1.1, z), mats["speaker"], bevel=0.6)
+    flange = box(
+        "SPK_flange", (w, 2.2, h), (x, front + 1.1, z), mats["speaker"], bevel=0.6
+    )
     for dx in (-c["speaker_hole_x"] / 2, c["speaker_hole_x"] / 2):
         for dz in (-c["speaker_hole_z"] / 2, c["speaker_hole_z"] / 2):
             hole = cylinder(
-                "spk_hole", 1.1, 8, (x + dx, front + 1.1, z + dz), rotation=(math.pi / 2, 0, 0)
+                "spk_hole",
+                1.1,
+                8,
+                (x + dx, front + 1.1, z + dz),
+                rotation=(math.pi / 2, 0, 0),
             )
             apply_boolean(flange, hole)
     flange.name = "SPK_flange"
@@ -1024,7 +1060,9 @@ def component_max98357(mats):
             bevel=0.2,
         ),
         box("MAX98357_ic", (3.0, 3.0, 0.9), (x, y + 1.0, top + 0.45), mats["ic"]),
-        box("MAX98357_cap", (2.0, 1.25, 1.25), (x - 6.0, y + 4.0, top + 0.6), mats["ic"]),
+        box(
+            "MAX98357_cap", (2.0, 1.25, 1.25), (x - 6.0, y + 4.0, top + 0.6), mats["ic"]
+        ),
     ]
     for i in range(7):
         parts.append(
@@ -1069,9 +1107,25 @@ def component_esp32_supermini(mats):
             mats["metal"],
             bevel=0.5,
         ),
-        box("ESP32S3_module_can", (12.0, 12.0, 1.1), (x, y - 1.0, top + 0.55), mats["metal"], bevel=0.2),
-        box("ESP32S3_pcb_antenna", (11.0, 4.4, 0.12), (x, y - d / 2 + 2.6, top + 0.06), mats["copper"]),
-        box("ESP32S3_rgb_led", (1.6, 1.6, 0.7), (x + 6.0, y - 6.0, top + 0.35), mats["plastic"]),
+        box(
+            "ESP32S3_module_can",
+            (12.0, 12.0, 1.1),
+            (x, y - 1.0, top + 0.55),
+            mats["metal"],
+            bevel=0.2,
+        ),
+        box(
+            "ESP32S3_pcb_antenna",
+            (11.0, 4.4, 0.12),
+            (x, y - d / 2 + 2.6, top + 0.06),
+            mats["copper"],
+        ),
+        box(
+            "ESP32S3_rgb_led",
+            (1.6, 1.6, 0.7),
+            (x + 6.0, y - 6.0, top + 0.35),
+            mats["plastic"],
+        ),
     ]
     for side, dx in enumerate((-w / 2 + 1.3, w / 2 - 1.3)):
         for i in range(9):
@@ -1126,7 +1180,9 @@ def export_stl(obj, path, flip_for_bed=False):
     bmesh.ops.dissolve_degenerate(bm, dist=1e-4, edges=list(bm.edges))
     welded = len(bm.faces)
     bmesh.ops.recalc_face_normals(bm, faces=list(bm.faces))
-    bmesh.ops.triangulate(bm, faces=list(bm.faces), quad_method="BEAUTY", ngon_method="EAR_CLIP")
+    bmesh.ops.triangulate(
+        bm, faces=list(bm.faces), quad_method="BEAUTY", ngon_method="EAR_CLIP"
+    )
     written = len(bm.faces)
     bm.to_mesh(export_obj.data)
     bm.free()
@@ -1153,7 +1209,10 @@ def export_stl(obj, path, flip_for_bed=False):
     export_obj.select_set(True)
     bpy.context.view_layer.objects.active = export_obj
     bpy.ops.wm.stl_export(
-        filepath=str(path), export_selected_objects=True, ascii_format=False, apply_modifiers=True
+        filepath=str(path),
+        export_selected_objects=True,
+        ascii_format=False,
+        apply_modifiers=True,
     )
     mesh = export_obj.data
     bpy.data.objects.remove(export_obj, do_unlink=True)
@@ -1335,12 +1394,20 @@ def main():
     clear_scene()
 
     mats = {
-        "print": material("Printed PETG", (0.18, 0.42, 0.68, 1), metallic=0.05, roughness=0.3),
+        "print": material(
+            "Printed PETG", (0.18, 0.42, 0.68, 1), metallic=0.05, roughness=0.3
+        ),
         "pcb": material("PCB", (0.025, 0.28, 0.12, 1), metallic=0.05, roughness=0.38),
-        "speaker": material("Speaker body", (0.055, 0.06, 0.065, 1), metallic=0.2, roughness=0.55),
+        "speaker": material(
+            "Speaker body", (0.055, 0.06, 0.065, 1), metallic=0.2, roughness=0.55
+        ),
         "cone": material("Speaker cone", (0.12, 0.12, 0.13, 1), roughness=0.85),
-        "metal": material("Connector metal", (0.52, 0.56, 0.60, 1), metallic=0.9, roughness=0.25),
-        "copper": material("Gold plating", (0.78, 0.62, 0.24, 1), metallic=0.85, roughness=0.3),
+        "metal": material(
+            "Connector metal", (0.52, 0.56, 0.60, 1), metallic=0.9, roughness=0.25
+        ),
+        "copper": material(
+            "Gold plating", (0.78, 0.62, 0.24, 1), metallic=0.85, roughness=0.3
+        ),
         "ic": material("IC package", (0.09, 0.09, 0.1, 1), roughness=0.5),
         "plastic": material("Connector plastic", (0.85, 0.85, 0.82, 1), roughness=0.6),
     }

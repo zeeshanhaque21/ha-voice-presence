@@ -94,6 +94,24 @@ The bridge URL must be reachable from the Music Assistant container, so `127.0.0
 
 See [`deploy/README.md`](deploy/README.md) for the pinned NAS container and HAOS media-mount procedure.
 
+## Configure the ESPHome playback target
+
+After the custom Music Assistant add-on is active and the Home Assistant integration is loaded, run:
+
+```sh
+task simpmusic:player:configure
+```
+
+The task reads `HASS_TOKEN` from Bitwarden Secrets Manager unless it is already present in the environment.
+The token must belong to a Home Assistant owner and administrator.
+The command uses Home Assistant's authenticated add-on ingress identity, so it does not require browser automation or a separate Music Assistant token.
+
+The task idempotently creates or updates Music Assistant's `hass_players` provider with `media_player.s3_voice_presence_speaker`.
+It then finds the Music Assistant wrapper entity by unique ID and assigns its device to the ESPHome player's existing Home Assistant area.
+This area alignment lets the built-in media search-and-play intent resolve the Music Assistant wrapper from the voice satellite.
+The task also sets Home Assistant's internal URL to the LAN endpoint in `HASS_URL` and verifies that it persisted.
+This prevents TTS proxy URLs from using a HAOS VM-private address that the ESP32 cannot route to.
+
 ## Validate
 
 Run the provider contract tests from this directory:

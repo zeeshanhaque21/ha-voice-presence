@@ -1,0 +1,493 @@
+version: "3"
+
+vars:
+  NAS_SSH: moonscape@192.168.68.119
+  NAS_ADDRESS: 192.168.68.119
+  NAS_DEPLOY_ROOT: /home/moonscape/docker/simpmusic-bridge
+  HAOS_SSH: root@192.168.68.112
+  HAOS_ADDRESS: 192.168.68.112
+  HAOS_ADDON_ROOT: /addons/simpmusic_music_assistant
+  BRIDGE_IMAGE: deploy-simpmusic-bridge
+  BRIDGE_DEPLOY_DIR: spikes/simpmusic-ma-provider/deploy
+  PYTHON: /usr/bin/python3
+  CUSTOM_ADDON: local_simpmusic_music_assistant
+  OFFICIAL_ADDON: d5369777_music_assistant
+  HASS_URL: http://192.168.68.112:8123
+  HASS_PLAYER_ENTITY: media_player.s3_voice_presence_speaker
+  MA_INGRESS_HOST: local-simpmusic-music-assistant
+  MA_INGRESS_PORT: 8094
+  ESPHOME_CONFIG: voice-presence-s3-4mb.yaml
+  ESP32_USB_PORT: /dev/cu.usbmodem1101
+  ESP32_HOST: s3-voice-presence.local
+  VOICE_MUSIC_SENTENCE: home-assistant/custom_sentences/en/s3_voice_music.yaml
+  VOICE_MUSIC_PACKAGE: home-assistant/packages/s3_voice_music.yaml
+  VOICE_MUSIC_PLAYER: media_player.s3_voice_presence_speaker_2
+
+tasks:
+  esp32:compile:
+    desc: Compile the production ESP32 voice satellite firmware
+    preconditions:
+      - sh: command -v esphome
+        msg: ESPHome is required to compile the voice satellite firmware.
+      - sh: test -f "{{.ROOT_DIR}}/{{.ESPHOME_CONFIG}}"
+        msg: The production ESPHome configuration is unavailable.
+    cmds:
+      - esphome compile "{{.ROOT_DIR}}/{{.ESPHOME_CONFIG}}"
+
+  esp32:flash-usb:
+    desc: Compile and flash the production firmware over USB
+    deps:
+      - esp32:compile
+    preconditions:
+      - sh: test -e "{{.ESP32_USB_PORT}}"
+        msg: Attach the ESP32 USB data connection or override ESP32_USB_PORT.
+    cmds:
+      - esphome upload "{{.ROOT_DIR}}/{{.ESPHOME_CONFIG}}" --device "{{.ESP32_USB_PORT}}"
+
+  esp32:ota:
+    desc: Compile and upload the production firmware over ESPHome OTA
+    deps:
+      - esp32:compile
+    cmds:
+      - esphome upload "{{.ROOT_DIR}}/{{.ESPHOME_CONFIG}}" --device "{{.ESP32_HOST}}"
+
+  simpmusic:bridge:build:
+    desc: Build the pinned ARM64 SimpMusic bridge image locally
+    dir: "{{.ROOT_DIR}}/{{.BRIDGE_DEPLOY_DIR}}"
+    preconditions:
+      - sh: command -v docker
+        msg: Docker is required to build the SimpMusic bridge.
+    cmds:
+      - docker compose build simpmusic-bridge
+
+  simpmusic:bridge:deploy:
+    desc: Deploy and start the authenticated SimpMusic bridge on the NAS
+    deps:
+      - simpmusic:bridge:build
+    preconditions:
+      - sh: command -v rsync
+        msg: rsync is required to copy the bridge deployment to the NAS.
+      - sh: ssh {{.NAS_SSH}} 'test -d /home/moonscape/docker'
+        msg: The NAS Docker deployment root is unavailable.
+    cmds:
+      - cmd: |
+          set -eu
+          ssh {{.NAS_SSH}} 'install -d -m 0750 {{.NAS_DEPLOY_ROOT}}'
+          rsync -a \
+            --exclude __pycache__ \
+            --exclude deploy/secrets \
+            "{{.ROOT_DIR}}/spikes/simpmusic-ma-provider/" \
+            "{{.NAS_SSH}}:{{.NAS_DEPLOY_ROOT}}/"
+          ssh {{.NAS_SSH}} '
+            set -eu
+            install -d -m 0700 {{.NAS_DEPLOY_ROOT}}/deploy/secrets
+            token={{.NAS_DEPLOY_ROOT}}/deploy/secrets/simpmusic_bridge_token.txt
+            if [ ! -f "$token" ]; then
+              umask 077
+              openssl rand -hex 32 > "$token"
+            fi
+            sudo chown 10001:10001 "$token"
+            sudo chmod 0400 "$token"
+          '
+          docker save {{.BRIDGE_IMAGE}} | gzip -1 | \
+            ssh {{.NAS_SSH}} 'gzip -d | docker load'
+          ssh {{.NAS_SSH}} '
+            set -eu
+            cd {{.NAS_DEPLOY_ROOT}}/deploy
+            SIMPMUSIC_BRIDGE_BIND_ADDRESS={{.NAS_ADDRESS}} \
+              docker compose up -d --no-build
+          '
+
+  simpmusic:bridge:verify:
+    desc: Verify bridge authentication, revision, and HAOS network reachability
+    cmds:
+      - cmd: |
+          set -eu
+          ssh {{.NAS_SSH}} '
+            set -eu
+            token=$(sudo cat {{.NAS_DEPLOY_ROOT}}/deploy/secrets/simpmusic_bridge_token.txt)
+            curl --silent --show-error --fail \
+              --retry 15 \
+              --retry-connrefused \
+              --retry-delay 1 \
+              --header "Authorization: Bearer $token" \
+              http://{{.NAS_ADDRESS}}:8098/v1/health
+          '
+          status=$(ssh {{.HAOS_SSH}} \
+            "curl -sS -o /dev/null -w '%{http_code}' http://{{.NAS_ADDRESS}}:8098/v1/health")
+          test "$status" = "401"
+
+  simpmusic:nfs:harden:
+    desc: Install persistent NFS startup ordering, retry, and thread limits on the NAS
+    preconditions:
+      - sh: command -v rsync
+        msg: rsync is required to stage the NFS configuration.
+      - sh: >-
+          ssh {{.NAS_SSH}}
+          'test "$(findmnt -no FSTYPE /tank/simpmusic-cache)" = "zfs"'
+        msg: The SimpMusic cache must be a mounted ZFS dataset on the NAS.
+    cmds:
+      - cmd: |
+          set -eu
+          ssh {{.NAS_SSH}} 'install -d -m 0750 {{.NAS_DEPLOY_ROOT}}/deploy/nfs'
+          rsync -a \
+            "{{.ROOT_DIR}}/spikes/simpmusic-ma-provider/deploy/nfs/" \
+            "{{.NAS_SSH}}:{{.NAS_DEPLOY_ROOT}}/deploy/nfs/"
+          ssh {{.NAS_SSH}} '
+            set -eu
+            sudo install -D -m 0644 \
+              {{.NAS_DEPLOY_ROOT}}/deploy/nfs/nfs-server-simpmusic.conf \
+              /etc/systemd/system/nfs-server.service.d/simpmusic-cache.conf
+            sudo install -D -m 0644 \
+              {{.NAS_DEPLOY_ROOT}}/deploy/nfs/zz-simpmusic-cache.conf \
+              /etc/nfs.conf.d/zz-simpmusic-cache.conf
+            sudo systemctl daemon-reload
+            sudo systemctl enable nfs-server
+            sudo systemctl reset-failed nfs-server
+          '
+
+  simpmusic:nfs:verify:
+    desc: Verify NFS service, export, HAOS mount, and persisted cache files
+    cmds:
+      - cmd: |
+          set -eu
+          ssh {{.NAS_SSH}} '
+            set -eu
+            test "$(systemctl is-enabled nfs-server)" = "enabled"
+            test "$(systemctl is-active nfs-server)" = "active"
+            test "$(sudo cat /proc/fs/nfsd/threads)" = "2"
+            sudo exportfs -v | grep -q "/tank/simpmusic-cache"
+            test -n "$(find /tank/simpmusic-cache/tracks -type f -name "*.opus" -print -quit)"
+            test -n "$(find /tank/simpmusic-cache/tracks -type f -name "*.opus.json" -print -quit)"
+          '
+          ssh {{.HAOS_SSH}} '
+            set -eu
+            ha mounts info | grep -q "name: simpmusic_cache"
+            ha mounts info | grep -q "state: active"
+            ha mounts info | grep -q "user_path: /media/simpmusic_cache"
+          '
+
+  simpmusic:nfs:restart:
+    desc: Restart the hardened NFS service after verifying no cache download is active
+    deps:
+      - simpmusic:nfs:harden
+    preconditions:
+      - sh: >-
+          ssh {{.NAS_SSH}}
+          'test -z "$(find /tank/simpmusic-cache -type f -name "*.part" -print -quit)"'
+        msg: Wait for the active SimpMusic cache download to finish before restarting NFS.
+    cmds:
+      - cmd: |
+          set -eu
+          ssh {{.NAS_SSH}} '
+            set -eu
+            sudo systemctl restart nfs-server
+            test "$(systemctl is-active nfs-server)" = "active"
+            test "$(sudo cat /proc/fs/nfsd/threads)" = "2"
+          '
+          task simpmusic:nfs:verify
+
+  simpmusic:addon:deploy:
+    desc: Assemble and install or rebuild the stopped local HAOS add-on
+    preconditions:
+      - sh: test -x {{.PYTHON}}
+        msg: Set PYTHON to a working Python 3 interpreter.
+      - sh: ssh {{.HAOS_SSH}} 'test -d /addons && test -d /media/simpmusic_cache'
+        msg: HAOS add-on storage or the SimpMusic NAS media mount is unavailable.
+    cmds:
+      - cmd: |
+          set -eu
+          stage_root=$(mktemp -d /tmp/simpmusic-haos.XXXXXX)
+          cleanup() {
+            test -n "$stage_root"
+            test -d "$stage_root"
+            rm -rf -- "$stage_root"
+          }
+          trap cleanup EXIT
+          {{.PYTHON}} "{{.ROOT_DIR}}/spikes/simpmusic-ma-provider/assemble_haos_addon.py" \
+            "$stage_root/simpmusic_music_assistant"
+          scp -r "$stage_root/simpmusic_music_assistant" {{.HAOS_SSH}}:/addons/
+          ssh {{.HAOS_SSH}} '
+            set -eu
+            ha store reload
+            state=$(ha apps info {{.CUSTOM_ADDON}} | sed -n "s/^state: //p")
+            if [ "$state" = "unknown" ]; then
+              ha apps install {{.CUSTOM_ADDON}}
+            else
+              ha apps rebuild {{.CUSTOM_ADDON}}
+            fi
+            ha apps info {{.CUSTOM_ADDON}} | grep -q "boot: manual"
+            ha apps info {{.CUSTOM_ADDON}} | grep -q "state: stopped"
+          '
+
+  simpmusic:addon:activate:
+    desc: Give SimpMusic boot ownership, stop the official add-on, and start SimpMusic
+    preconditions:
+      - sh: >-
+          ssh {{.HAOS_SSH}}
+          'custom_state=$(ha apps info {{.CUSTOM_ADDON}} |
+          sed -n "s/^state: //p"); test "$custom_state" != "unknown"'
+        msg: Install the local SimpMusic add-on before activating it.
+    cmds:
+      - cmd: |
+          ssh {{.HAOS_SSH}} '
+            set -eu
+
+            set_boot() {
+              slug=$1
+              boot=$2
+              response=$(curl -fsS \
+                -X POST \
+                -H "Authorization: Bearer $SUPERVISOR_TOKEN" \
+                -H "Content-Type: application/json" \
+                -d "{\"boot\":\"$boot\"}" \
+                "http://supervisor/addons/$slug/options")
+              printf "%s" "$response" | jq -e ".result == \"ok\"" >/dev/null
+            }
+
+            rollback() {
+              trap - EXIT
+              set +e
+              set_boot {{.CUSTOM_ADDON}} manual
+              set_boot {{.OFFICIAL_ADDON}} auto
+              ha apps stop {{.CUSTOM_ADDON}}
+              ha apps start {{.OFFICIAL_ADDON}}
+              exit 1
+            }
+
+            trap rollback EXIT
+            set_boot {{.OFFICIAL_ADDON}} manual
+            set_boot {{.CUSTOM_ADDON}} auto
+            ha apps stop {{.OFFICIAL_ADDON}}
+            ha apps start {{.CUSTOM_ADDON}}
+            attempt_count=0
+            while [ "$attempt_count" -lt 60 ]; do
+              if curl -fsS http://{{.HAOS_ADDRESS}}:8095/info | grep -q "\"status\": \"running\""; then
+                break
+              fi
+              attempt_count=$((attempt_count + 1))
+              sleep 2
+            done
+            test "$attempt_count" -lt 60
+            ha apps info {{.CUSTOM_ADDON}} | grep -q "boot: auto"
+            ha apps info {{.OFFICIAL_ADDON}} | grep -q "boot: manual"
+            trap - EXIT
+          '
+
+  simpmusic:addon:restart:
+    desc: Restart the active SimpMusic add-on and wait for server readiness
+    preconditions:
+      - sh: >-
+          ssh {{.HAOS_SSH}}
+          'ha apps info {{.CUSTOM_ADDON}} | grep -q "state: started"'
+        msg: The custom SimpMusic add-on must be active before it can be restarted.
+      - sh: >-
+          ssh {{.NAS_SSH}}
+          'test -z "$(find /tank/simpmusic-cache -type f -name "*.part" -print -quit)"'
+        msg: Wait for the active SimpMusic cache download to finish before restarting.
+    cmds:
+      - cmd: |
+          ssh {{.HAOS_SSH}} '
+            set -eu
+            ha apps restart {{.CUSTOM_ADDON}}
+            attempt_count=0
+            while [ "$attempt_count" -lt 60 ]; do
+              if curl -fsS http://{{.HAOS_ADDRESS}}:8095/info | grep -q "\"status\": \"running\""; then
+                exit 0
+              fi
+              attempt_count=$((attempt_count + 1))
+              sleep 2
+            done
+            exit 1
+          '
+
+  simpmusic:player:configure:
+    desc: Import the ESPHome speaker into Music Assistant and align its HA area
+    preconditions:
+      - sh: command -v bws
+        msg: Bitwarden Secrets Manager CLI is required to load HASS_TOKEN.
+      - sh: command -v jq
+        msg: jq is required to select HASS_TOKEN without exposing it.
+      - sh: command -v uv
+        msg: uv is required to run the Music Assistant configuration client.
+      - sh: command -v ssh
+        msg: SSH is required to reach the Music Assistant ingress server.
+      - sh: >-
+          ssh {{.HAOS_SSH}}
+          'ha apps info {{.CUSTOM_ADDON}} | grep -q "state: started"'
+        msg: Start the custom SimpMusic add-on before configuring its player.
+    cmds:
+      - cmd: |
+          set -eu
+          ssh {{.HAOS_SSH}} '
+            attempt_count=0
+            while [ "$attempt_count" -lt 90 ]; do
+              if ha info | grep -q "^state: running$"; then
+                exit 0
+              fi
+              attempt_count=$((attempt_count + 1))
+              sleep 5
+            done
+            echo "Home Assistant Core did not reach running state" >&2
+            exit 1
+          '
+          hass_token=${HASS_TOKEN:-$(bws secret list | jq -r '.[] | select(.key == "HASS_TOKEN") | .value')}
+          test -n "$hass_token"
+          HASS_TOKEN="$hass_token" uv run \
+            --with aiohttp \
+            --with music-assistant-client \
+            "{{.ROOT_DIR}}/spikes/simpmusic-ma-provider/configure_hass_player.py" \
+            --ha-url "{{.HASS_URL}}" \
+            --ha-internal-url "{{.HASS_URL}}" \
+            --haos-ssh "{{.HAOS_SSH}}" \
+            --ingress-host "{{.MA_INGRESS_HOST}}" \
+            --ingress-port "{{.MA_INGRESS_PORT}}" \
+            --player-entity "{{.HASS_PLAYER_ENTITY}}"
+
+  ha:voice:deploy:
+    desc: Deploy deterministic voice music aliases and restart Home Assistant safely
+    preconditions:
+      - sh: command -v bws
+        msg: Bitwarden Secrets Manager CLI is required to load HASS_TOKEN.
+      - sh: command -v jq
+        msg: jq is required to select HASS_TOKEN without exposing it.
+      - sh: command -v curl
+        msg: curl is required to inspect the target player before deployment.
+      - sh: test -f "{{.ROOT_DIR}}/{{.VOICE_MUSIC_SENTENCE}}"
+        msg: The voice music sentence file is unavailable.
+      - sh: test -f "{{.ROOT_DIR}}/{{.VOICE_MUSIC_PACKAGE}}"
+        msg: The voice music package file is unavailable.
+      - sh: ssh {{.HAOS_SSH}} 'ha core info >/dev/null && test -d /config'
+        msg: Home Assistant Core or its configuration directory is unavailable.
+    cmds:
+      - cmd: |
+          set -eu
+          hass_token=${HASS_TOKEN:-$(bws secret list | jq -r '.[] | select(.key == "HASS_TOKEN") | .value')}
+          test -n "$hass_token"
+
+          player_state=$(curl --silent --show-error --fail \
+            --header "Authorization: Bearer $hass_token" \
+            --header "Content-Type: application/json" \
+            "{{.HASS_URL}}/api/states/{{.VOICE_MUSIC_PLAYER}}" | jq -r .state)
+          if [ "$player_state" = "playing" ]; then
+            curl --silent --show-error --fail \
+              --request POST \
+              --header "Authorization: Bearer $hass_token" \
+              --header "Content-Type: application/json" \
+              --data "{\"entity_id\":\"{{.VOICE_MUSIC_PLAYER}}\"}" \
+              "{{.HASS_URL}}/api/services/media_player/media_stop" >/dev/null
+          fi
+
+          scp \
+            "{{.ROOT_DIR}}/{{.VOICE_MUSIC_SENTENCE}}" \
+            {{.HAOS_SSH}}:/tmp/s3_voice_music_sentence.yaml
+          scp \
+            "{{.ROOT_DIR}}/{{.VOICE_MUSIC_PACKAGE}}" \
+            {{.HAOS_SSH}}:/tmp/s3_voice_music_package.yaml
+          ssh {{.HAOS_SSH}} '
+            set -eu
+            install -d -m 0755 /config/custom_sentences/en /config/packages
+            install -m 0644 \
+              /tmp/s3_voice_music_sentence.yaml \
+              /config/custom_sentences/en/s3_voice_music.yaml
+            install -m 0644 \
+              /tmp/s3_voice_music_package.yaml \
+              /config/packages/s3_voice_music.yaml
+
+            config=/config/configuration.yaml
+            package_include="    s3_voice_music: !include packages/s3_voice_music.yaml"
+            if ! grep -Fqx "$package_include" "$config"; then
+              test "$(grep -c "^  packages:$" "$config")" -eq 1
+              if grep -Eq "^[[:space:]]+s3_voice_music:" "$config"; then
+                echo "A different s3_voice_music package mapping already exists" >&2
+                exit 1
+              fi
+              backup=/config/.configuration.yaml.s3_voice_music.bak
+              staged=/config/.configuration.yaml.s3_voice_music.new
+              cp -p "$config" "$backup"
+              while IFS= read -r line || [ -n "$line" ]; do
+                printf "%s\n" "$line"
+                if [ "$line" = "  packages:" ]; then
+                  printf "%s\n" "$package_include"
+                fi
+              done < "$config" > "$staged"
+              cp -p "$staged" "$config"
+              if ! ha core check; then
+                cp -p "$backup" "$config"
+                ha core check
+                echo "Restored configuration.yaml after voice package validation failed" >&2
+                exit 1
+              fi
+            else
+              ha core check
+            fi
+            ha core info >/dev/null
+            ha core restart
+            attempt_count=0
+            while [ "$attempt_count" -lt 90 ]; do
+              if ha info | grep -q "^state: running$"; then
+                exit 0
+              fi
+              attempt_count=$((attempt_count + 1))
+              sleep 5
+            done
+            echo "Home Assistant Core did not reach running state" >&2
+            exit 1
+          '
+
+  simpmusic:addon:rollback:
+    desc: Return boot ownership and active service to official Music Assistant
+    cmds:
+      - cmd: |
+          ssh {{.HAOS_SSH}} '
+            set -eu
+
+            set_boot() {
+              slug=$1
+              boot=$2
+              response=$(curl -fsS \
+                -X POST \
+                -H "Authorization: Bearer $SUPERVISOR_TOKEN" \
+                -H "Content-Type: application/json" \
+                -d "{\"boot\":\"$boot\"}" \
+                "http://supervisor/addons/$slug/options")
+              printf "%s" "$response" | jq -e ".result == \"ok\"" >/dev/null
+            }
+
+            set_boot {{.CUSTOM_ADDON}} manual
+            set_boot {{.OFFICIAL_ADDON}} auto
+            if ha apps info {{.CUSTOM_ADDON}} | grep -q "state: started"; then
+              ha apps stop {{.CUSTOM_ADDON}}
+            fi
+            ha apps start {{.OFFICIAL_ADDON}}
+            attempt_count=0
+            while [ "$attempt_count" -lt 60 ]; do
+              if curl -fsS http://{{.HAOS_ADDRESS}}:8095/info | grep -q "\"status\": \"running\""; then
+                exit 0
+              fi
+              attempt_count=$((attempt_count + 1))
+              sleep 2
+            done
+            test "$attempt_count" -lt 60
+            ha apps info {{.CUSTOM_ADDON}} | grep -q "boot: manual"
+            ha apps info {{.OFFICIAL_ADDON}} | grep -q "boot: auto"
+          '
+
+  simpmusic:deploy:
+    desc: Deploy the bridge and stopped HAOS add-on, then verify the bridge
+    cmds:
+      - task: simpmusic:bridge:deploy
+      - task: simpmusic:bridge:verify
+      - task: simpmusic:addon:deploy
+
+  simpmusic:status:
+    desc: Show the bridge, add-on, NAS mount, and cached track state
+    cmds:
+      - ssh {{.NAS_SSH}} 'cd {{.NAS_DEPLOY_ROOT}}/deploy && docker compose ps'
+      - ssh {{.HAOS_SSH}} 'ha mounts info'
+      - ssh {{.HAOS_SSH}} 'ha apps info {{.CUSTOM_ADDON}}'
+      - ssh {{.HAOS_SSH}} 'ha apps info {{.OFFICIAL_ADDON}}'
+      - >-
+          ssh {{.NAS_SSH}}
+          'find /tank/simpmusic-cache -maxdepth 6 -type f
+          -printf "%P\t%s bytes\n" | sort'

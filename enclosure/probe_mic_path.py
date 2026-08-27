@@ -45,7 +45,11 @@ def intersection_volume(component, solid):
 
 print("MIC_PATH_START")
 lid = bpy.data.objects["LID_PRINT"]
-group = [o for o in bpy.data.collections["03 Components"].objects if o.name.startswith("INMP441_")]
+group = [
+    o
+    for o in bpy.data.collections["03 Components"].objects
+    if o.name.startswith("INMP441_")
+]
 
 origins = {obj.name: obj.location.copy() for obj in group}
 steps = int(SWEEP_MM / STEP_MM)
@@ -61,7 +65,10 @@ for obj in group:
             break
     obj.location = origin
     bpy.context.view_layer.update()
-    y_span = (round(origin[1] - obj.dimensions[1] / 2, 2), round(origin[1] + obj.dimensions[1] / 2, 2))
+    y_span = (
+        round(origin[1] - obj.dimensions[1] / 2, 2),
+        round(origin[1] + obj.dimensions[1] / 2, 2),
+    )
     if first_hit is None:
         print(f"{obj.name:24} clear {SWEEP_MM:.1f} mm   y={y_span}")
     else:

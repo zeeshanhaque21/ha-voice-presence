@@ -27,7 +27,7 @@ void WakeBeep::prepare_audio_() {
   this->audio_.resize(BEEP_SAMPLES * sizeof(int16_t));
   auto *samples = reinterpret_cast<int16_t *>(this->audio_.data());
   constexpr float frequency = 880.0f;
-  constexpr float amplitude = 9000.0f;
+  constexpr float amplitude = 22000.0f;
   constexpr uint32_t fade_samples = SAMPLE_RATE * 8 / 1000;
 
   for (uint32_t i = 0; i < BEEP_SAMPLES; i++) {

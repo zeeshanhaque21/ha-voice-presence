@@ -93,7 +93,7 @@ media_player:
   - platform: speaker
     name: Speaker
     id: test_media_player
-    volume_initial: 30%
+    volume_initial: 80%
     media_pipeline:
       speaker: test_media_resampler
       format: FLAC

@@ -75,7 +75,7 @@ class MusicAudioGraphTests(unittest.TestCase):
         self.assertEqual(media["sample_rate"], 48000)
 
         player = config["media_player"][0]
-        self.assertEqual(player["volume_initial"], "30%")
+        self.assertEqual(player["volume_initial"], "80%")
         self.assertEqual(player["buffer_size"], 192000)
         self.assertFalse(player["task_stack_in_psram"])
         self.assertEqual(
@@ -218,6 +218,7 @@ class MusicAudioGraphTests(unittest.TestCase):
         self.assertFalse(any("speaker.play" in action for action in beep["then"]))
 
         source = (ROOT / "components" / "wake_beep" / "wake_beep.cpp").read_text()
+        self.assertIn("constexpr float amplitude = 22000.0f", source)
         self.assertIn("this->write_offset_ += written", source)
         self.assertIn("this->audio_.size() - this->write_offset_", source)
         self.assertIn("Wake beep complete: wrote all %u bytes", source)

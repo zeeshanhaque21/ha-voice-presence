@@ -342,7 +342,7 @@ media_player:
   - platform: speaker
     name: Speaker
     id: ha_speaker
-    volume_initial: 30%
+    volume_initial: 80%
     media_pipeline:
       speaker: va_media_resampler
       format: FLAC

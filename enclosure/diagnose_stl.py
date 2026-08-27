@@ -52,7 +52,7 @@ triangles = read_binary_stl(path)
 
 directed = defaultdict(int)
 for a, b, c in triangles:
-    if len(set((a, b, c))) < 3:
+    if len({a, b, c}) < 3:
         continue
     for start, end in ((a, b), (b, c), (c, a)):
         directed[(start, end)] += 1
@@ -60,9 +60,7 @@ for a, b, c in triangles:
 bad = [edge for edge, times in directed.items() if times > 1]
 print(f"{path.name}: {len(triangles)} triangles, {len(bad)} over-used edges\n")
 
-midpoints = [
-    tuple(round((s[i] + e[i]) / 2, 2) for i in range(3)) for s, e in bad
-]
+midpoints = [tuple(round((s[i] + e[i]) / 2, 2) for i in range(3)) for s, e in bad]
 for group in cluster(midpoints):
     xs = [p[0] for p in group]
     ys = [p[1] for p in group]

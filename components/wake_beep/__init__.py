@@ -3,7 +3,6 @@ import esphome.config_validation as cv
 from esphome.components import speaker
 from esphome.const import CONF_ID, CONF_SPEAKER
 
-
 wake_beep_ns = cg.esphome_ns.namespace("wake_beep")
 WakeBeep = wake_beep_ns.class_("WakeBeep", cg.Component)
 

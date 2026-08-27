@@ -6,9 +6,11 @@ Run headless:
     /Applications/Blender.app/Contents/MacOS/Blender \
         voice_presence_enclosure.blend --background --python cleanup_side_bulge.py
 """
-import bpy
-import bmesh
+
 from pathlib import Path
+
+import bmesh
+import bpy
 from mathutils import Vector
 
 BLEND = Path(__file__).resolve().parent / "voice_presence_enclosure.blend"
@@ -39,9 +41,13 @@ def purge_verts(lid):
     bm = bmesh.new()
     bm.from_mesh(lid.data)
     mw = lid.matrix_world
-    doomed = [v for v in bm.verts
-              if abs((mw @ v.co).x) > 55.26 and 5.5 < (mw @ v.co).y < 13.2
-              and 44.25 < (mw @ v.co).z < 46.05]
+    doomed = [
+        v
+        for v in bm.verts
+        if abs((mw @ v.co).x) > 55.26
+        and 5.5 < (mw @ v.co).y < 13.2
+        and 44.25 < (mw @ v.co).z < 46.05
+    ]
     bmesh.ops.delete(bm, geom=doomed, context="VERTS")
     bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=0.0005)
     boundary = [e for e in bm.edges if len(e.link_faces) == 1]
@@ -65,7 +71,8 @@ def probe():
             for z in (44.6, 45.0, 45.4, 45.8):
                 ok, loc, _n, _i = ob.ray_cast(
                     mwi @ Vector((sgn * 70.0, y, z)),
-                    (mwi.to_3x3() @ Vector((-sgn, 0, 0))).normalized())
+                    (mwi.to_3x3() @ Vector((-sgn, 0, 0))).normalized(),
+                )
                 if ok:
                     worst = max(worst, abs((mw @ loc).x))
     return worst

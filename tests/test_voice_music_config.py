@@ -148,14 +148,10 @@ class MusicAudioGraphTests(unittest.TestCase):
             "voice-presence-s3-4mb.yaml",
         ):
             with self.subTest(filename=filename):
-                disconnected = _load_config(filename)["api"][
-                    "on_client_disconnected"
-                ]
+                disconnected = _load_config(filename)["api"]["on_client_disconnected"]
                 self.assertEqual(len(disconnected), 1)
                 guarded = disconnected[0]["if"]
-                self.assertEqual(
-                    guarded["condition"], {"not": {"api.connected": None}}
-                )
+                self.assertEqual(guarded["condition"], {"not": {"api.connected": None}})
                 self.assertEqual(
                     guarded["then"],
                     [{"voice_assistant.stop": None}, {"micro_wake_word.stop": None}],
@@ -201,7 +197,9 @@ class MusicAudioGraphTests(unittest.TestCase):
         self.assertEqual(wake[1], {"script.wait": "play_wake_beep"})
         self.assertIn("voice_assistant.start", wake[2])
 
-        beep = next(script for script in config["script"] if script["id"] == "play_wake_beep")
+        beep = next(
+            script for script in config["script"] if script["id"] == "play_wake_beep"
+        )
         self.assertEqual(beep["mode"], "single")
         self.assertEqual(config["wake_beep"]["speaker"], "va_announcement_mixer_input")
         self.assertIn("wake_beep", config["external_components"][0]["components"])
@@ -213,7 +211,10 @@ class MusicAudioGraphTests(unittest.TestCase):
             test_button["on_press"], [{"script.execute": "play_wake_beep"}]
         )
         self.assertTrue(
-            any("wake_beep_feedback).play" in action.get("lambda", "") for action in beep["then"])
+            any(
+                "wake_beep_feedback).play" in action.get("lambda", "")
+                for action in beep["then"]
+            )
         )
         self.assertFalse(any("speaker.play" in action for action in beep["then"]))
 

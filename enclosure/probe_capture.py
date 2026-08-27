@@ -21,7 +21,9 @@ import bmesh
 import bpy
 
 sys.path.insert(0, str(Path(bpy.data.filepath).parent))
-from build_enclosure import CONFIG  # noqa: E402  the build script is the source of truth
+from build_enclosure import (
+    CONFIG,
+)
 
 STEP_MM = 0.3
 SWEEP_MM = 6.0
@@ -65,7 +67,13 @@ AXES = (
 OPEN_FACE_MM = 12.0
 MIC_EXIT_MM = CONFIG["mic_diameter"] + CONFIG["fit"] + 0.5
 EXTRACTION = {
-    "speaker": ("+Z, up out of its channels", (0, 0, 1), OPEN_FACE_MM, "body", (0, 0, 0)),
+    "speaker": (
+        "+Z, up out of its channels",
+        (0, 0, 1),
+        OPEN_FACE_MM,
+        "body",
+        (0, 0, 0),
+    ),
     "radar LD2410C": (
         "+Z, up out of its channel",
         (0, 0, 1),
@@ -201,7 +209,9 @@ for label, prefix in GROUPS.items():
             print(f"  {axis_name:16} captured, {travel:.1f} mm free play")
         else:
             escapes += 1
-            print(f"  {axis_name:16} ESCAPES, clear for the full {SWEEP_MM:.0f} mm sweep")
+            print(
+                f"  {axis_name:16} ESCAPES, clear for the full {SWEEP_MM:.0f} mm sweep"
+            )
 
 print("\n== assembly, lid off: can each part still get in? ==")
 blocked_paths = 0

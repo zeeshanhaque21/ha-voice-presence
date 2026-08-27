@@ -15,8 +15,8 @@ Run headless:
 import math
 from pathlib import Path
 
-import bpy
 import bmesh
+import bpy
 from mathutils import Vector
 
 BLEND = Path(__file__).resolve().parent / "voice_presence_enclosure.blend"
@@ -106,7 +106,10 @@ def main():
 
     checks = [
         ("stub gone right", not any(51 < h < 56 for h in xray(9.5, 43.5))),
-        ("y=1.0 holes untouched", [zray(sgn * 53.5, 1.0) for sgn in (1, -1)] == y1_before),
+        (
+            "y=1.0 holes untouched",
+            [zray(sgn * 53.5, 1.0) for sgn in (1, -1)] == y1_before,
+        ),
         ("manifold not worse", manifold_counts(lid) <= nm_before),
     ]
 

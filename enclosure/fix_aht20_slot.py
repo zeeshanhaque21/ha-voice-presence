@@ -15,9 +15,11 @@ Run headless:
     /Applications/Blender.app/Contents/MacOS/Blender \
         voice_presence_enclosure.blend --background --python fix_aht20_slot.py
 """
-import bpy
-import bmesh
+
 from pathlib import Path
+
+import bmesh
+import bpy
 from mathutils import Vector
 
 BLEND = Path(__file__).resolve().parent / "voice_presence_enclosure.blend"
@@ -66,10 +68,17 @@ def main():
     checks = []
     for x in (-51.0, -47.3, -43.4):
         h = yhits(x, 11.0)
-        checks.append((f"slot vents through at x={x} (hits {h})", (not h) or h[0] > -13.0))
+        checks.append(
+            (f"slot vents through at x={x} (hits {h})", (not h) or h[0] > -13.0)
+        )
     # tray floor must sit at -14.95 behind the ribs (outer skin intact)
     h = yhits(-45.3, 11.0)  # rib between slots 2 and 3
-    checks.append((f"rib skin intact (hits {h})", bool(h) and h[0] == -16.0 and (len(h) < 2 or h[1] <= -14.9)))
+    checks.append(
+        (
+            f"rib skin intact (hits {h})",
+            bool(h) and h[0] == -16.0 and (len(h) < 2 or h[1] <= -14.9),
+        )
+    )
     bm = bmesh.new()
     bm.from_mesh(body.data)
     nm = sum(1 for e in bm.edges if not e.is_manifold)

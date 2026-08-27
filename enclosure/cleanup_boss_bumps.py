@@ -17,8 +17,8 @@ Run headless:
 import math
 from pathlib import Path
 
-import bpy
 import bmesh
+import bpy
 
 BLEND = Path(__file__).resolve().parent / "voice_presence_enclosure.blend"
 
@@ -40,7 +40,9 @@ def add_cube(name, loc, dim):
 
 
 def add_cyl(name, r, depth, loc, rot=(0, 0, 0)):
-    bpy.ops.mesh.primitive_cylinder_add(radius=r, depth=depth, location=loc, rotation=rot, vertices=64)
+    bpy.ops.mesh.primitive_cylinder_add(
+        radius=r, depth=depth, location=loc, rotation=rot, vertices=64
+    )
     obj = bpy.context.active_object
     obj.name = name
     return obj
@@ -73,12 +75,14 @@ def ring_stubs(obj):
     vs = [obj.matrix_world @ v.co for v in obj.data.vertices]
     sel = defaultdict(list)
     for v in vs:
-        if 3.3 < v.y < 5.2 and abs(abs(v.x) - 53.5) < 1.6 and (
-            6.5 < v.z < 11.5 or 37.5 < v.z < 42.5
+        if (
+            3.3 < v.y < 5.2
+            and abs(abs(v.x) - 53.5) < 1.6
+            and (6.5 < v.z < 11.5 or 37.5 < v.z < 42.5)
         ):
             sel[round(v.z, 1)].append(v)
     rings = 0
-    for z, g in sel.items():
+    for g in sel.values():
         if len(g) < 5:
             continue
         for sx in (1, -1):
@@ -102,7 +106,9 @@ def main():
         for z0 in (9.0, 40.0):
             bool_apply(
                 body,
-                add_cyl("BUMP_PLUG", 1.4, 5.4, (sgn * 53.5, 2.1, z0), rot=(1.5707963, 0, 0)),
+                add_cyl(
+                    "BUMP_PLUG", 1.4, 5.4, (sgn * 53.5, 2.1, z0), rot=(1.5707963, 0, 0)
+                ),
                 "UNION",
             )
         # shaped cutter: cube over the rear flank minus the column cylinder

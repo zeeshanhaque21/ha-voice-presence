@@ -39,8 +39,9 @@ blender --background --python script.py -- --output /tmp/result.png --scale 2.0
 ```python
 import bpy
 
+
 def clear_scene():
-    bpy.ops.object.select_all(action='SELECT')
+    bpy.ops.object.select_all(action="SELECT")
     bpy.ops.object.delete(use_global=False)
     for block in bpy.data.meshes:
         if block.users == 0:
@@ -63,9 +64,24 @@ cube.scale = (1, 2, 0.5)
 ### 4. Build meshes from raw data
 
 ```python
-vertices = [(-1,-1,0), (1,-1,0), (1,1,0), (-1,1,0),
-            (-1,-1,2), (1,-1,2), (1,1,2), (-1,1,2)]
-faces = [(0,1,2,3), (4,5,6,7), (0,1,5,4), (2,3,7,6), (0,3,7,4), (1,2,6,5)]
+vertices = [
+    (-1, -1, 0),
+    (1, -1, 0),
+    (1, 1, 0),
+    (-1, 1, 0),
+    (-1, -1, 2),
+    (1, -1, 2),
+    (1, 1, 2),
+    (-1, 1, 2),
+]
+faces = [
+    (0, 1, 2, 3),
+    (4, 5, 6, 7),
+    (0, 1, 5, 4),
+    (2, 3, 7, 6),
+    (0, 3, 7, 4),
+    (1, 2, 6, 5),
+]
 
 mesh = bpy.data.meshes.new("CustomBox")
 mesh.from_pydata(vertices, [], faces)
@@ -101,20 +117,20 @@ bpy.context.collection.objects.link(obj)
 ```python
 obj = bpy.context.active_object
 
-sub = obj.modifiers.new("Subdivision", 'SUBSURF')
+sub = obj.modifiers.new("Subdivision", "SUBSURF")
 sub.levels = 2
 
-mirror = obj.modifiers.new("Mirror", 'MIRROR')
+mirror = obj.modifiers.new("Mirror", "MIRROR")
 mirror.use_axis = (True, False, False)
 
-array = obj.modifiers.new("Array", 'ARRAY')
+array = obj.modifiers.new("Array", "ARRAY")
 array.count = 5
 array.relative_offset_displace = (1.1, 0, 0)
 
-solid = obj.modifiers.new("Solidify", 'SOLIDIFY')
+solid = obj.modifiers.new("Solidify", "SOLIDIFY")
 solid.thickness = 0.1
 
-bevel = obj.modifiers.new("Bevel", 'BEVEL')
+bevel = obj.modifiers.new("Bevel", "BEVEL")
 bevel.width = 0.05
 bevel.segments = 3
 
@@ -126,14 +142,14 @@ bpy.ops.object.modifier_apply(modifier="Subdivision")
 ### 7. Create curves
 
 ```python
-curve_data = bpy.data.curves.new("MyCurve", type='CURVE')
-curve_data.dimensions = '3D'
-spline = curve_data.splines.new('BEZIER')
+curve_data = bpy.data.curves.new("MyCurve", type="CURVE")
+curve_data.dimensions = "3D"
+spline = curve_data.splines.new("BEZIER")
 spline.bezier_points.add(3)
-for i, (x, y, z) in enumerate([(0,0,0), (1,1,0), (2,0,1), (3,1,1)]):
+for i, (x, y, z) in enumerate([(0, 0, 0), (1, 1, 0), (2, 0, 1), (3, 1, 1)]):
     pt = spline.bezier_points[i]
     pt.co = (x, y, z)
-    pt.handle_type_left = pt.handle_type_right = 'AUTO'
+    pt.handle_type_left = pt.handle_type_right = "AUTO"
 curve_data.bevel_depth = 0.1
 obj = bpy.data.objects.new("MyCurve", curve_data)
 bpy.context.collection.objects.link(obj)
@@ -146,7 +162,7 @@ bpy.ops.wm.obj_import(filepath="/path/model.obj")
 bpy.ops.import_scene.fbx(filepath="/path/model.fbx")
 bpy.ops.import_scene.gltf(filepath="/path/model.glb")
 bpy.ops.wm.obj_export(filepath="/path/output.obj")
-bpy.ops.export_scene.gltf(filepath="/path/output.glb", export_format='GLB')
+bpy.ops.export_scene.gltf(filepath="/path/output.glb", export_format="GLB")
 ```
 
 ### 9. Assign materials
@@ -163,10 +179,11 @@ for i, poly in enumerate(obj.data.polygons):
 
 ```python
 import glob
+
 for filepath in glob.glob("/path/to/*.blend"):
     bpy.ops.wm.open_mainfile(filepath=filepath)
     for obj in bpy.data.objects:
-        if obj.type == 'MESH':
+        if obj.type == "MESH":
             print(f"  {obj.name}: {len(obj.data.vertices)} verts")
     bpy.ops.wm.save_as_mainfile(filepath=filepath.replace(".blend", "_processed.blend"))
 ```
@@ -180,17 +197,24 @@ for filepath in glob.glob("/path/to/*.blend"):
 ```python
 import bpy, math
 
+
 def create_spiral_staircase(steps=20, radius=3, height=6):
-    bpy.ops.object.select_all(action='SELECT')
+    bpy.ops.object.select_all(action="SELECT")
     bpy.ops.object.delete()
     step_height = height / steps
     for i in range(steps):
         angle = (2 * math.pi * i) / steps
         x, y = radius * math.cos(angle), radius * math.sin(angle)
-        bpy.ops.mesh.primitive_cube_add(size=1, location=(x, y, i * step_height),
-                                         scale=(1.5, 0.4, step_height * 0.8))
+        bpy.ops.mesh.primitive_cube_add(
+            size=1,
+            location=(x, y, i * step_height),
+            scale=(1.5, 0.4, step_height * 0.8),
+        )
         bpy.context.active_object.rotation_euler.z = angle
-    bpy.ops.mesh.primitive_cylinder_add(radius=0.2, depth=height, location=(0, 0, height/2))
+    bpy.ops.mesh.primitive_cylinder_add(
+        radius=0.2, depth=height, location=(0, 0, height / 2)
+    )
+
 
 create_spiral_staircase()
 bpy.ops.wm.save_as_mainfile(filepath="/tmp/staircase.blend")
@@ -202,15 +226,18 @@ bpy.ops.wm.save_as_mainfile(filepath="/tmp/staircase.blend")
 
 ```python
 import bpy, os
+
 output_dir = "/tmp/exports"
 os.makedirs(output_dir, exist_ok=True)
 for obj in bpy.data.objects:
-    if obj.type == 'MESH':
-        bpy.ops.object.select_all(action='DESELECT')
+    if obj.type == "MESH":
+        bpy.ops.object.select_all(action="DESELECT")
         obj.select_set(True)
         bpy.context.view_layer.objects.active = obj
-        bpy.ops.wm.obj_export(filepath=os.path.join(output_dir, f"{obj.name}.obj"),
-                               export_selected_objects=True)
+        bpy.ops.wm.obj_export(
+            filepath=os.path.join(output_dir, f"{obj.name}.obj"),
+            export_selected_objects=True,
+        )
 ```
 
 Run: `blender scene.blend --background --python export_all.py`
@@ -221,19 +248,22 @@ Run: `blender scene.blend --background --python export_all.py`
 
 ```python
 import bpy, bmesh, math, random
+
 bm = bmesh.new()
 res, size = 50, 20
 verts = []
 for i in range(res):
     row = []
     for j in range(res):
-        x, y = (i/res - 0.5) * size, (j/res - 0.5) * size
-        z = math.sin(x*0.5) * math.cos(y*0.5) * 2 + random.uniform(-0.2, 0.2)
+        x, y = (i / res - 0.5) * size, (j / res - 0.5) * size
+        z = math.sin(x * 0.5) * math.cos(y * 0.5) * 2 + random.uniform(-0.2, 0.2)
         row.append(bm.verts.new((x, y, z)))
     verts.append(row)
-for i in range(res-1):
-    for j in range(res-1):
-        bm.faces.new((verts[i][j], verts[i+1][j], verts[i+1][j+1], verts[i][j+1]))
+for i in range(res - 1):
+    for j in range(res - 1):
+        bm.faces.new(
+            (verts[i][j], verts[i + 1][j], verts[i + 1][j + 1], verts[i][j + 1])
+        )
 mesh = bpy.data.meshes.new("Terrain")
 bm.to_mesh(mesh)
 bm.free()

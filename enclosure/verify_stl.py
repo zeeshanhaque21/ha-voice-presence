@@ -98,11 +98,15 @@ def analyse(path):
         problems.append(f"not seated on the bed: min z = {min(zs):.3f} mm")
     for value, limit, axis in zip(dims, BED_MM, "xyz"):
         if value > limit:
-            problems.append(f"{axis} extent {value:.1f} mm exceeds the {limit:.0f} mm bed")
+            problems.append(
+                f"{axis} extent {value:.1f} mm exceeds the {limit:.0f} mm bed"
+            )
 
     print(f"\n{path.name}")
     print(f"  triangles          {len(triangles)}")
-    print(f"  footprint on bed   {dims[0]:.1f} x {dims[1]:.1f} mm, {dims[2]:.1f} mm tall")
+    print(
+        f"  footprint on bed   {dims[0]:.1f} x {dims[1]:.1f} mm, {dims[2]:.1f} mm tall"
+    )
     print(f"  solid volume       {volume / 1000.0:.1f} cm3")
     print(
         f"  PETG estimate      "
@@ -110,13 +114,17 @@ def analyse(path):
         f"at four perimeters and 20% gyroid"
     )
     if collapsed:
-        print(f"  note               {len(collapsed)} collapsed triangles, ignored by slicers")
+        print(
+            f"  note               {len(collapsed)} collapsed triangles, ignored by slicers"
+        )
     if slivers:
         print(f"  note               {len(slivers)} flat or sliver triangles, harmless")
     for problem in problems:
         print(f"  FAIL {problem}")
     if not problems:
-        print("  watertight, every edge paired exactly twice, seated on z = 0, fits the bed")
+        print(
+            "  watertight, every edge paired exactly twice, seated on z = 0, fits the bed"
+        )
     return problems
 
 

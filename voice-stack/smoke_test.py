@@ -3,7 +3,7 @@ import asyncio
 import wave
 from pathlib import Path
 
-from wyoming.asr import Transcript, Transcribe
+from wyoming.asr import Transcribe, Transcript
 from wyoming.audio import AudioChunk, AudioStart, AudioStop
 from wyoming.event import async_read_event, async_write_event
 from wyoming.info import Describe, Info

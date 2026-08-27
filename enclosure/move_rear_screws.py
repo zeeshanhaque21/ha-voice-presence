@@ -20,8 +20,8 @@ live blender-mcp session were unreliable on this mesh):
 
 from pathlib import Path
 
-import bpy
 import bmesh
+import bpy
 from mathutils import Vector
 
 BLEND = Path(__file__).resolve().parent / "voice_presence_enclosure.blend"
@@ -124,23 +124,53 @@ def main():
         nx = sgn * NEW_X
 
         # --- LID: fill old lower cbore + clearance + edge notch, trim flush.
-        patch_volume(lid, f"FILL_LOW_{side}", (sgn * 53.3, 14.9, LOWER_Z), (7.0, 3.8, 8.0))
-        bool_apply(lid, add_cube(f"TRIM_OUT_LOW_{side}", (sgn * 53.0, 17.0, LOWER_Z), (10.0, 2.0, 10.0)))
-        bool_apply(lid, add_cube(f"TRIM_SIDE_LOW_{side}", (sgn * 56.65, 15.0, 8.85), (2.8, 6.0, 9.3)))
-        bool_apply(lid, add_cube(f"TRIM_IN_LOW_{side}", (sgn * 52.5, 12.8, LOWER_Z), (7.0, 1.6, 10.0)))
+        patch_volume(
+            lid, f"FILL_LOW_{side}", (sgn * 53.3, 14.9, LOWER_Z), (7.0, 3.8, 8.0)
+        )
+        bool_apply(
+            lid,
+            add_cube(
+                f"TRIM_OUT_LOW_{side}", (sgn * 53.0, 17.0, LOWER_Z), (10.0, 2.0, 10.0)
+            ),
+        )
+        bool_apply(
+            lid,
+            add_cube(
+                f"TRIM_SIDE_LOW_{side}", (sgn * 56.65, 15.0, 8.85), (2.8, 6.0, 9.3)
+            ),
+        )
+        bool_apply(
+            lid,
+            add_cube(
+                f"TRIM_IN_LOW_{side}", (sgn * 52.5, 12.8, LOWER_Z), (7.0, 1.6, 10.0)
+            ),
+        )
 
         # --- LID: erase vestigial upper imprint circle (flush, no real hole).
         patch_volume(lid, f"FILL_UP_{side}", (sgn * 53.05, 14.9, 39.9), (7.5, 3.8, 7.4))
-        bool_apply(lid, add_cube(f"TRIM_OUT_UP_{side}", (sgn * 53.0, 17.0, 39.9), (10.0, 2.0, 9.0)))
-        bool_apply(lid, add_cube(f"TRIM_SIDE_UP_{side}", (sgn * 56.65, 15.0, 39.65), (2.8, 6.0, 9.3)))
-        bool_apply(lid, add_cube(f"TRIM_IN_UP_{side}", (sgn * 52.5, 12.8, 39.9), (7.0, 1.6, 8.0)))
+        bool_apply(
+            lid,
+            add_cube(f"TRIM_OUT_UP_{side}", (sgn * 53.0, 17.0, 39.9), (10.0, 2.0, 9.0)),
+        )
+        bool_apply(
+            lid,
+            add_cube(
+                f"TRIM_SIDE_UP_{side}", (sgn * 56.65, 15.0, 39.65), (2.8, 6.0, 9.3)
+            ),
+        )
+        bool_apply(
+            lid,
+            add_cube(f"TRIM_IN_UP_{side}", (sgn * 52.5, 12.8, 39.9), (7.0, 1.6, 8.0)),
+        )
 
         # --- LID: new counterbore (r3.2, floor at y=14.6) + clearance (r1.7).
         bool_apply(lid, add_cyl(f"NEW_CBORE_{side}", 3.2, 2.6, (nx, 15.9, LOWER_Z)))
         bool_apply(lid, add_cyl(f"NEW_CLEAR_{side}", 1.7, 2.6, (nx, 13.75, LOWER_Z)))
 
         # --- BODY: rebuild screw block solid (plugs old bore), drill new pilot.
-        patch_volume(body, f"BOSSBLOCK_{side}", (sgn * 51.25, 10.1, 9.05), (7.5, 6.6, 7.1))
+        patch_volume(
+            body, f"BOSSBLOCK_{side}", (sgn * 51.25, 10.1, 9.05), (7.5, 6.6, 7.1)
+        )
         bool_apply(body, add_cyl(f"NEW_PILOT_{side}", 1.25, 7.6, (nx, 10.2, LOWER_Z)))
 
     heal(lid)  # body stays manifold on its own; remove_doubles harms its seams
@@ -150,14 +180,38 @@ def main():
     for sgn in (1, -1):
         ox, nx = sgn * 53.5, sgn * NEW_X
         # (55.0, z9) is inside the old cbore but outside the new one.
-        checks.append(("lid old site filled", ray_hits("LID_PRINT", sgn * 55.0, LOWER_Z)[:2] == [16.0, 13.6]))
-        checks.append(("lid upper imprint flush", ray_hits("LID_PRINT", sgn * 53.06, 39.87)[:2] == [16.0, 13.6]))
-        checks.append(("lid new clearance open", ray_hits("LID_PRINT", nx, LOWER_Z)[:1] != [14.6]))
-        checks.append(("lid new cbore floor", ray_hits("LID_PRINT", nx + sgn * 2.5, LOWER_Z)[:2] == [14.6, 13.6]))
-        checks.append(("body block solid", ray_hits("BODY_PRINT", nx + sgn * 2.0, LOWER_Z)[:1] == [13.4]))
+        checks.append(
+            (
+                "lid old site filled",
+                ray_hits("LID_PRINT", sgn * 55.0, LOWER_Z)[:2] == [16.0, 13.6],
+            )
+        )
+        checks.append(
+            (
+                "lid upper imprint flush",
+                ray_hits("LID_PRINT", sgn * 53.06, 39.87)[:2] == [16.0, 13.6],
+            )
+        )
+        checks.append(
+            ("lid new clearance open", ray_hits("LID_PRINT", nx, LOWER_Z)[:1] != [14.6])
+        )
+        checks.append(
+            (
+                "lid new cbore floor",
+                ray_hits("LID_PRINT", nx + sgn * 2.5, LOWER_Z)[:2] == [14.6, 13.6],
+            )
+        )
+        checks.append(
+            (
+                "body block solid",
+                ray_hits("BODY_PRINT", nx + sgn * 2.0, LOWER_Z)[:1] == [13.4],
+            )
+        )
         body_axis = ray_hits("BODY_PRINT", nx, LOWER_Z)
         checks.append(("body pilot open", not body_axis or body_axis[0] < 7.0))
-        checks.append(("body old bore plugged", ray_hits("BODY_PRINT", ox, LOWER_Z)[:1] == [13.4]))
+        checks.append(
+            ("body old bore plugged", ray_hits("BODY_PRINT", ox, LOWER_Z)[:1] == [13.4])
+        )
     checks.append(("body manifold", manifold_counts(body) == 0))
     lid_nm_after = manifold_counts(lid)
     if lid_nm_after > lid_nm_before:
@@ -167,7 +221,9 @@ def main():
         for e in bm.edges:
             if not e.is_manifold:
                 a, b = (mw @ e.verts[0].co), (mw @ e.verts[1].co)
-                print(f"  lid nm edge ({a.x:.2f},{a.y:.2f},{a.z:.2f})-({b.x:.2f},{b.y:.2f},{b.z:.2f}) lf={len(e.link_faces)}")
+                print(
+                    f"  lid nm edge ({a.x:.2f},{a.y:.2f},{a.z:.2f})-({b.x:.2f},{b.y:.2f},{b.z:.2f}) lf={len(e.link_faces)}"
+                )
         bm.free()
     checks.append(("lid manifold not worse", lid_nm_after <= lid_nm_before))
 

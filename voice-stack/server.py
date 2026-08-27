@@ -9,7 +9,7 @@ from pathlib import Path
 
 import numpy as np
 import sherpa_onnx
-from wyoming.asr import Transcript, Transcribe
+from wyoming.asr import Transcribe, Transcript
 from wyoming.audio import AudioChunk, AudioChunkConverter, AudioStart, AudioStop
 from wyoming.event import Event
 from wyoming.info import (
@@ -52,8 +52,7 @@ class VoiceModels:
         self.models_dir = models_dir
         self.default_speaker_id = default_speaker_id
         self.stt_dir = (
-            models_dir
-            / "sherpa-onnx-nemo-parakeet_tdt_ctc_110m-en-36000-int8"
+            models_dir / "sherpa-onnx-nemo-parakeet_tdt_ctc_110m-en-36000-int8"
         )
         self.tts_dir = models_dir / tts_model
         self._stt_lock = threading.Lock()
@@ -117,10 +116,13 @@ class VoiceModels:
         wav_path = self.stt_dir / "test_wavs" / "0.wav"
         with wave.open(str(wav_path), "rb") as wav_file:
             sample_rate = wav_file.getframerate()
-            samples = np.frombuffer(
-                wav_file.readframes(wav_file.getnframes()),
-                dtype=np.int16,
-            ).astype(np.float32) / 32768.0
+            samples = (
+                np.frombuffer(
+                    wav_file.readframes(wav_file.getnframes()),
+                    dtype=np.int16,
+                ).astype(np.float32)
+                / 32768.0
+            )
 
         started = time.perf_counter()
         transcript = self.transcribe(sample_rate, samples)
@@ -225,11 +227,7 @@ class VoiceEventHandler(AsyncEventHandler):
 
     async def _synthesize(self, text: str, voice) -> None:
         speaker_id = self.models.default_speaker_id
-        if (
-            (voice is not None)
-            and voice.speaker
-            and voice.speaker != str(speaker_id)
-        ):
+        if (voice is not None) and voice.speaker and voice.speaker != str(speaker_id):
             _LOGGER.info(
                 "Forcing configured Kokoro speaker %d instead of requested speaker %s",
                 speaker_id,
@@ -256,7 +254,9 @@ class VoiceEventHandler(AsyncEventHandler):
             elapsed,
         )
 
-        await self.write_event(AudioStart(rate=sample_rate, width=2, channels=1).event())
+        await self.write_event(
+            AudioStart(rate=sample_rate, width=2, channels=1).event()
+        )
         chunk_bytes = max(2, sample_rate * 2 * self.output_chunk_ms // 1000)
         for offset in range(0, len(pcm), chunk_bytes):
             await self.write_event(

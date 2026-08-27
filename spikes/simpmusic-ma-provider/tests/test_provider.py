@@ -349,6 +349,28 @@ class SimpMusicProviderCacheTests(unittest.IsolatedAsyncioTestCase):
         )
         self.assertEqual(self.bridge.search_calls, 1)
 
+    async def test_remote_ranking_wins_over_cached_exact_title_collision(self) -> None:
+        cached_track = BridgeTrack(
+            id="8GgpY2WZkdU",
+            title="Wheels on the Bus",
+            artists=(BridgeArtist("artist-2", "Melanie Martinez"),),
+            album="K-12",
+            album_id="album-2",
+            duration_seconds=221,
+        )
+        await self.cache.download_and_publish(
+            CacheTrackMetadata.from_bridge_track(cached_track), self.cache_stream
+        )
+
+        results = await self.provider.search(
+            "wheels on the bus", [MediaType.TRACK], limit=5
+        )
+
+        self.assertEqual(
+            [track.item_id for track in results.tracks],
+            [self.bridge.track.id, cached_track.id],
+        )
+
     async def test_nas_outage_preserves_remote_playback_when_configured(self) -> None:
         self.cache.root.rename(self.cache.root.with_name("cache-offline"))
 

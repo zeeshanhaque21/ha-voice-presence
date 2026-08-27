@@ -241,9 +241,15 @@ class SimpMusicProvider(MusicProvider):
         if known_tracks is None:
             known_tracks = self._known_tracks = {}
         known_tracks.update((track.id, track) for track in tracks)
-        merged = [entry.to_bridge_track() for entry in local_tracks]
+        # Preserve the source's relevance ranking when it is available.
+        # A cached exact-title collision must not displace the bridge's top result.
+        merged = list(tracks)
         seen = {track.id for track in merged}
-        merged.extend(track for track in tracks if track.id not in seen)
+        merged.extend(
+            entry.to_bridge_track()
+            for entry in local_tracks
+            if entry.video_id not in seen
+        )
         results.tracks = [self._parse_track(track) for track in merged[:limit]]
         return results
 

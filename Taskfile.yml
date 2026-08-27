@@ -218,7 +218,7 @@ tasks:
           '
 
   simpmusic:addon:activate:
-    desc: Stop the official add-on and start the ready SimpMusic add-on
+    desc: Give SimpMusic boot ownership, stop the official add-on, and start SimpMusic
     preconditions:
       - sh: >-
           ssh {{.HAOS_SSH}}
@@ -229,22 +229,46 @@ tasks:
       - cmd: |
           ssh {{.HAOS_SSH}} '
             set -eu
-            ha apps stop {{.OFFICIAL_ADDON}}
-            if ! ha apps start {{.CUSTOM_ADDON}}; then
+
+            set_boot() {
+              slug=$1
+              boot=$2
+              response=$(curl -fsS \
+                -X POST \
+                -H "Authorization: Bearer $SUPERVISOR_TOKEN" \
+                -H "Content-Type: application/json" \
+                -d "{\"boot\":\"$boot\"}" \
+                "http://supervisor/addons/$slug/options")
+              printf "%s" "$response" | jq -e ".result == \"ok\"" >/dev/null
+            }
+
+            rollback() {
+              trap - EXIT
+              set +e
+              set_boot {{.CUSTOM_ADDON}} manual
+              set_boot {{.OFFICIAL_ADDON}} auto
+              ha apps stop {{.CUSTOM_ADDON}}
               ha apps start {{.OFFICIAL_ADDON}}
               exit 1
-            fi
+            }
+
+            trap rollback EXIT
+            set_boot {{.OFFICIAL_ADDON}} manual
+            set_boot {{.CUSTOM_ADDON}} auto
+            ha apps stop {{.OFFICIAL_ADDON}}
+            ha apps start {{.CUSTOM_ADDON}}
             attempt_count=0
             while [ "$attempt_count" -lt 60 ]; do
               if curl -fsS http://{{.HAOS_ADDRESS}}:8095/info | grep -q "\"status\": \"running\""; then
-                exit 0
+                break
               fi
               attempt_count=$((attempt_count + 1))
               sleep 2
             done
-            ha apps stop {{.CUSTOM_ADDON}}
-            ha apps start {{.OFFICIAL_ADDON}}
-            exit 1
+            test "$attempt_count" -lt 60
+            ha apps info {{.CUSTOM_ADDON}} | grep -q "boot: auto"
+            ha apps info {{.OFFICIAL_ADDON}} | grep -q "boot: manual"
+            trap - EXIT
           '
 
   simpmusic:addon:restart:
@@ -305,11 +329,26 @@ tasks:
             --player-entity "{{.HASS_PLAYER_ENTITY}}"
 
   simpmusic:addon:rollback:
-    desc: Stop the SimpMusic add-on and restore the official Music Assistant add-on
+    desc: Return boot ownership and active service to official Music Assistant
     cmds:
       - cmd: |
           ssh {{.HAOS_SSH}} '
             set -eu
+
+            set_boot() {
+              slug=$1
+              boot=$2
+              response=$(curl -fsS \
+                -X POST \
+                -H "Authorization: Bearer $SUPERVISOR_TOKEN" \
+                -H "Content-Type: application/json" \
+                -d "{\"boot\":\"$boot\"}" \
+                "http://supervisor/addons/$slug/options")
+              printf "%s" "$response" | jq -e ".result == \"ok\"" >/dev/null
+            }
+
+            set_boot {{.CUSTOM_ADDON}} manual
+            set_boot {{.OFFICIAL_ADDON}} auto
             if ha apps info {{.CUSTOM_ADDON}} | grep -q "state: started"; then
               ha apps stop {{.CUSTOM_ADDON}}
             fi
@@ -322,7 +361,9 @@ tasks:
               attempt_count=$((attempt_count + 1))
               sleep 2
             done
-            exit 1
+            test "$attempt_count" -lt 60
+            ha apps info {{.CUSTOM_ADDON}} | grep -q "boot: manual"
+            ha apps info {{.OFFICIAL_ADDON}} | grep -q "boot: auto"
           '
 
   simpmusic:deploy:

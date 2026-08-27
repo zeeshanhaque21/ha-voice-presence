@@ -1,0 +1,6 @@
+language: en
+intents:
+  PlayPinnedWheelsOnBus:
+    data:
+      - sentences:
+          - "play [the] wheels on the bus"

@@ -19,6 +19,9 @@ vars:
   ESPHOME_CONFIG: voice-presence-s3-4mb.yaml
   ESP32_USB_PORT: /dev/cu.usbmodem1101
   ESP32_HOST: s3-voice-presence.local
+  VOICE_MUSIC_SENTENCE: home-assistant/custom_sentences/en/s3_voice_music.yaml
+  VOICE_MUSIC_PACKAGE: home-assistant/packages/s3_voice_music.yaml
+  VOICE_MUSIC_PLAYER: media_player.s3_voice_presence_speaker_2
 
 tasks:
   esp32:compile:
@@ -340,6 +343,70 @@ tasks:
             --ingress-host "{{.MA_INGRESS_HOST}}" \
             --ingress-port "{{.MA_INGRESS_PORT}}" \
             --player-entity "{{.HASS_PLAYER_ENTITY}}"
+
+  ha:voice:deploy:
+    desc: Deploy deterministic voice music aliases and restart Home Assistant safely
+    preconditions:
+      - sh: command -v bws
+        msg: Bitwarden Secrets Manager CLI is required to load HASS_TOKEN.
+      - sh: command -v jq
+        msg: jq is required to select HASS_TOKEN without exposing it.
+      - sh: command -v curl
+        msg: curl is required to inspect the target player before deployment.
+      - sh: test -f "{{.ROOT_DIR}}/{{.VOICE_MUSIC_SENTENCE}}"
+        msg: The voice music sentence file is unavailable.
+      - sh: test -f "{{.ROOT_DIR}}/{{.VOICE_MUSIC_PACKAGE}}"
+        msg: The voice music package file is unavailable.
+      - sh: ssh {{.HAOS_SSH}} 'ha core info >/dev/null && test -d /config'
+        msg: Home Assistant Core or its configuration directory is unavailable.
+    cmds:
+      - cmd: |
+          set -eu
+          hass_token=${HASS_TOKEN:-$(bws secret list | jq -r '.[] | select(.key == "HASS_TOKEN") | .value')}
+          test -n "$hass_token"
+
+          player_state=$(curl --silent --show-error --fail \
+            --header "Authorization: Bearer $hass_token" \
+            --header "Content-Type: application/json" \
+            "{{.HASS_URL}}/api/states/{{.VOICE_MUSIC_PLAYER}}" | jq -r .state)
+          if [ "$player_state" = "playing" ]; then
+            curl --silent --show-error --fail \
+              --request POST \
+              --header "Authorization: Bearer $hass_token" \
+              --header "Content-Type: application/json" \
+              --data "{\"entity_id\":\"{{.VOICE_MUSIC_PLAYER}}\"}" \
+              "{{.HASS_URL}}/api/services/media_player/media_stop" >/dev/null
+          fi
+
+          scp \
+            "{{.ROOT_DIR}}/{{.VOICE_MUSIC_SENTENCE}}" \
+            {{.HAOS_SSH}}:/tmp/s3_voice_music_sentence.yaml
+          scp \
+            "{{.ROOT_DIR}}/{{.VOICE_MUSIC_PACKAGE}}" \
+            {{.HAOS_SSH}}:/tmp/s3_voice_music_package.yaml
+          ssh {{.HAOS_SSH}} '
+            set -eu
+            install -d -m 0755 /config/custom_sentences/en /config/packages
+            install -m 0644 \
+              /tmp/s3_voice_music_sentence.yaml \
+              /config/custom_sentences/en/s3_voice_music.yaml
+            install -m 0644 \
+              /tmp/s3_voice_music_package.yaml \
+              /config/packages/s3_voice_music.yaml
+            ha core check
+            ha core info >/dev/null
+            ha core restart
+            attempt_count=0
+            while [ "$attempt_count" -lt 90 ]; do
+              if ha info | grep -q "^state: running$"; then
+                exit 0
+              fi
+              attempt_count=$((attempt_count + 1))
+              sleep 5
+            done
+            echo "Home Assistant Core did not reach running state" >&2
+            exit 1
+          '
 
   simpmusic:addon:rollback:
     desc: Return boot ownership and active service to official Music Assistant

@@ -27,6 +27,7 @@ class DeploymentTaskfileTests(unittest.TestCase):
                 "esp32:compile",
                 "esp32:flash-usb",
                 "esp32:ota",
+                "ha:voice:deploy",
                 "simpmusic:bridge:build",
                 "simpmusic:bridge:deploy",
                 "simpmusic:bridge:verify",
@@ -160,6 +161,25 @@ class DeploymentTaskfileTests(unittest.TestCase):
             'current.get("internal_url") == internal_url', self.configure_player
         )
         self.assertIn("Home Assistant did not persist", self.configure_player)
+
+    def test_voice_music_deployment_is_scoped_and_checked_before_restart(self) -> None:
+        rendered = repr(self.tasks["ha:voice:deploy"])
+
+        self.assertEqual(
+            self.taskfile["vars"]["VOICE_MUSIC_SENTENCE"],
+            "home-assistant/custom_sentences/en/s3_voice_music.yaml",
+        )
+        self.assertEqual(
+            self.taskfile["vars"]["VOICE_MUSIC_PACKAGE"],
+            "home-assistant/packages/s3_voice_music.yaml",
+        )
+        self.assertIn("/config/custom_sentences/en/s3_voice_music.yaml", rendered)
+        self.assertIn("/config/packages/s3_voice_music.yaml", rendered)
+        self.assertIn("ha core check", rendered)
+        self.assertLess(rendered.index("ha core check"), rendered.index("ha core restart"))
+        self.assertIn("media_player/media_stop", rendered)
+        self.assertIn('player_state\" = \"playing', rendered)
+        self.assertIn('grep -q "^state: running$"', rendered)
 
     def test_rollback_waits_for_official_server_readiness(self) -> None:
         rendered = repr(self.tasks["simpmusic:addon:rollback"])

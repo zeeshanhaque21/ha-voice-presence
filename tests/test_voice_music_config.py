@@ -223,6 +223,33 @@ class MusicAudioGraphTests(unittest.TestCase):
         self.assertIn("this->audio_.size() - this->write_offset_", source)
         self.assertIn("Wake beep complete: wrote all %u bytes", source)
 
+    def test_wheels_on_bus_phrase_targets_pinned_super_simple_songs_track(self) -> None:
+        sentence = _load_config(
+            "home-assistant/custom_sentences/en/s3_voice_music.yaml"
+        )
+        package = _load_config("home-assistant/packages/s3_voice_music.yaml")
+
+        intent_name = "PlayPinnedWheelsOnBus"
+        sentences = sentence["intents"][intent_name]["data"][0]["sentences"]
+        self.assertEqual(sentences, ["play [the] wheels on the bus"])
+
+        intent = package["intent_script"][intent_name]
+        action = intent["action"][0]
+        self.assertEqual(action["action"], "music_assistant.play_media")
+        self.assertEqual(
+            action["target"]["entity_id"],
+            "media_player.s3_voice_presence_speaker_2",
+        )
+        self.assertEqual(
+            action["data"],
+            {
+                "media_id": "simpmusic--iSLVzMSM://track/BEO86-RwjZk",
+                "media_type": "track",
+                "enqueue": "replace",
+            },
+        )
+        self.assertIn("Super Simple Songs", intent["speech"]["text"])
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -88,6 +88,16 @@ Use the built-in free-form search for normal requests.
 If one phrase must always select a specific recording, create a separate Home Assistant sentence or script that plays the recorded Music Assistant provider URI.
 Keep that exact alias separate from general search ranking.
 
+The sentence `play [the] wheels on the bus` is pinned to the Super Simple Songs recording with Music Assistant URI `simpmusic--iSLVzMSM://track/BEO86-RwjZk`.
+The sentence definition lives in `custom_sentences/en/s3_voice_music.yaml`, and `packages/s3_voice_music.yaml` routes its custom intent to the Living Room Music Assistant proxy player.
+Deploy both owned files, validate the complete Home Assistant configuration, and restart Core with:
+
+```bash
+task ha:voice:deploy
+```
+
+The task inspects and stops active playback before the Core restart, copies only these two repository-owned files, runs `ha core check`, and waits for Core to return to the running state.
+
 The custom sentence in `custom_sentences/en/s3_voice_volume.yaml` maps unqualified commands such as `set volume to 50 percent` to media players in the Living Room area.
 It uses Home Assistant's native `HassSetVolume` intent, including spoken-number parsing from zero through one hundred.
 Deploy the sentence file to `/config/custom_sentences/en/s3_voice_volume.yaml` on the Home Assistant host.

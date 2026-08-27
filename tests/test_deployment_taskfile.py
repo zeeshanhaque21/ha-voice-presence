@@ -24,6 +24,9 @@ class DeploymentTaskfileTests(unittest.TestCase):
                 "simpmusic:bridge:build",
                 "simpmusic:bridge:deploy",
                 "simpmusic:bridge:verify",
+                "simpmusic:nfs:harden",
+                "simpmusic:nfs:verify",
+                "simpmusic:nfs:restart",
                 "simpmusic:addon:deploy",
                 "simpmusic:addon:activate",
                 "simpmusic:addon:rollback",
@@ -67,6 +70,29 @@ class DeploymentTaskfileTests(unittest.TestCase):
         self.assertIn("--retry 15", rendered)
         self.assertIn("http://{{.NAS_ADDRESS}}:8098/v1/health", rendered)
         self.assertNotIn("http://127.0.0.1:8098/v1/health", rendered)
+
+    def test_nfs_hardening_is_persistent_and_ordered_after_zfs(self) -> None:
+        rendered = repr(self.tasks["simpmusic:nfs:harden"])
+
+        self.assertIn("nfs-server.service.d/simpmusic-cache.conf", rendered)
+        self.assertIn("nfs.conf.d/zz-simpmusic-cache.conf", rendered)
+        self.assertIn("systemctl daemon-reload", rendered)
+        self.assertIn("systemctl enable nfs-server", rendered)
+
+        override = (
+            ROOT
+            / "spikes/simpmusic-ma-provider/deploy/nfs/nfs-server-simpmusic.conf"
+        ).read_text()
+        self.assertIn("After=zfs-mount.service zfs.target", override)
+        self.assertIn("RequiresMountsFor=/tank/simpmusic-cache", override)
+        self.assertIn("Restart=on-failure", override)
+
+    def test_nfs_restart_refuses_active_partial_downloads(self) -> None:
+        rendered = repr(self.tasks["simpmusic:nfs:restart"])
+
+        self.assertIn('name "*.part"', rendered)
+        self.assertIn("systemctl restart nfs-server", rendered)
+        self.assertIn("simpmusic:nfs:verify", rendered)
 
     def test_activation_rolls_back_when_custom_start_fails(self) -> None:
         task = self.tasks["simpmusic:addon:activate"]

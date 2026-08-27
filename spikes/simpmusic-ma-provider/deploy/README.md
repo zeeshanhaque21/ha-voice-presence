@@ -36,6 +36,23 @@ Restore the official server with:
 task simpmusic:addon:rollback
 ```
 
+Install the NAS NFS startup ordering, retry policy, and reduced worker count with:
+
+```sh
+task simpmusic:nfs:harden
+```
+
+The hardening waits for the ZFS cache dataset before NFS starts, retries a transient startup failure, and reduces the OpenMediaVault-generated worker count from 16 to 8.
+The lower worker count reduces the kernel memory required by `rpc.nfsd` on this single-client export.
+
+After confirming that no cache download is active, restart and verify the service with:
+
+```sh
+task simpmusic:nfs:restart
+```
+
+The restart task refuses to run while a `.part` file exists and verifies the NAS service, export, HAOS mount, and cached audio afterward.
+
 The defaults target the current NAS and HAOS hosts.
 Override Task variables such as `NAS_SSH`, `NAS_ADDRESS`, or `HAOS_SSH` on the command line for another installation.
 
